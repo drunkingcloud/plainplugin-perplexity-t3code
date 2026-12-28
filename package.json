@@ -1,0 +1,40 @@
+{
+  "name": "perplexity-computer-acp",
+  "version": "0.1.0",
+  "description": "ACP v1 adapter for the official Perplexity Computer CLI (T3 Code, Zed, JetBrains)",
+  "type": "module",
+  "license": "MIT",
+  "author": "IchenDEV",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/IchenDEV/perplexity-computer-acp.git"
+  },
+  "homepage": "https://github.com/IchenDEV/perplexity-computer-acp#readme",
+  "bugs": {
+    "url": "https://github.com/IchenDEV/perplexity-computer-acp/issues"
+  },
+  "keywords": [
+    "acp",
+    "agent-client-protocol",
+    "perplexity",
+    "perplexity-computer",
+    "t3-code",
+    "zed",
+    "coding-agent"
+  ],
+  "bin": {
+    "perplexity-computer-acp": "./bin/perplexity-computer-acp.mjs"
+  },
+  "files": [
+    "bin",
+    "src",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "test": "node --test tests/*.test.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
