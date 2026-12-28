@@ -33,7 +33,7 @@ export function createUpstreamAcp(options = {}) {
   }
 
   function terminate(target) {
-    if (!target || target.exitCode !== null || target.signalCode !== null) {
+    if (!target || target.pid == null || target.exitCode !== null || target.signalCode !== null) {
       return Promise.resolve();
     }
     return new Promise((resolve) => {
