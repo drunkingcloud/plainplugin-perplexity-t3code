@@ -12,7 +12,7 @@ const methods = [
   "session/cancel",
 ];
 
-function router({ client, exec, native, mode, breaker, timeout = 5500 }) {
+function router({ client, exec, native, mode, breaker, timeout = 10500 }) {
   if (!["auto", "exec", "native"].includes(mode))
     throw Error("Expected auto, exec or native");
   const sessions = new Map(),

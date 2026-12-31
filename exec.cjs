@@ -181,7 +181,8 @@ async function rpc(method, p, notify) {
     method === "session/set_model" ||
     method === "session/set_config_option"
   ) {
-    const id = p.configId ?? "model",
+    const id =
+        p.configId === "effort" ? "reasoning_effort" : (p.configId ?? "model"),
       raw = p.modelId ?? p.value;
     const v = id === "model" && raw === "default" ? "computer" : raw;
     if (s.cancel) return fail(-32600, "Session busy");

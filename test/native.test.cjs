@@ -2,6 +2,34 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const path = require("node:path");
 const { native } = require("../native.cjs");
+test("Windows wake queries the same cwd once, never replays work", async () => {
+  const { withWake } = require("../native.cjs");
+  let calls = 0,
+    release;
+  const gate = new Promise((r) => (release = r));
+  const actions = [];
+  const request = async (m, p) => {
+    actions.push([m, p]);
+    release("ready");
+  };
+  assert.equal(
+    await withWake(
+      request,
+      () => {
+        calls++;
+        return gate;
+      },
+      "E:/demo",
+      5,
+    ),
+    "ready",
+  );
+  assert.equal(calls, 1);
+  assert.deepEqual(actions, [["session/list", { cwd: "E:/demo" }]]);
+  await withWake(request, async () => 1, "E:/demo", 1);
+  await new Promise((r) => setTimeout(r, 15));
+  assert.equal(actions.length, 1);
+});
 const { createUpstreamAcp } = require("../vendor/ichen/src/upstream-acp.mjs");
 
 test(
