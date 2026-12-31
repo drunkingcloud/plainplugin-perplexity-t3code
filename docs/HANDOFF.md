@@ -1,6 +1,6 @@
 # 维护交接
 
-运行基线为 v2.0.0（2f6ea4b）。本次仓库整理不改变运行版本。后续接手先看 [项目说明](PROJECT.md)、[最新变更](../CHANGELOG.md) 和 [维护约束](../AGENTS.md)，再核实机器状态。
+运行基线为 [v2.0.0](https://github.com/drunkingcloud/plainplugin-perplexity-t3code/releases/tag/v2.0.0)。后续接手先看 [项目说明](PROJECT.md)、[最新变更](../CHANGELOG.md) 和 [维护约束](../AGENTS.md)，再核实机器状态。
 
 ## 开始一次维护
 
@@ -18,7 +18,7 @@ npm.cmd run doctor
 
 ## 仓库与上游
 
-origin 是私有主仓库。新克隆不会继承原电脑的 upstream 远端；只有确认该名称不存在时才执行：
+origin 是公开主仓库。如持有公开前的旧副本，请重新克隆并逐项迁移必要的改动，不要合并、推送旧历史或使用 --mirror。新克隆不会继承原电脑的 upstream 远端；只有确认该名称不存在时才执行：
 
 ~~~powershell
 git remote add upstream https://github.com/IchenDEV/perplexity-computer-acp.git
@@ -33,7 +33,7 @@ npm.cmd run upstream
 ## 提交前与交付后
 
 1. 从 [路线图](ROADMAP.md) 选择一个可验证问题，先写失败测试，确认修复后通过。改协议同步 SPEC，改设计追加决策记录。
-2. 检查 git diff --check、git diff --stat 和待提交文件。只加入必要文件，不提交运行副本、配置、登录信息、日志或聊天。旧提交含作者邮箱，转公开前单独审查，不随意改写历史。
+2. 检查 git diff --check、git diff --stat 和待提交文件。只加入必要文件，不提交运行副本、配置、登录信息、日志或聊天。检查作者邮箱与提交者邮箱，建议采用 GitHub noreply。
 3. 实机测试会使用账号用量，只在授权范围内使用隔离项目。test/live.cjs 会创建临时文件并验证重启恢复；不要在用户已有会话中注入测试。
 4. 发布运行版本前，确认无活跃任务，按 README 部署并验证版本、模型、回复、恢复、其他提供方未变化。若失败，按 [排障手册](PITFALLS.md) 回滚。
 5. 使用干净提交运行 npm.cmd run release。检查 ZIP 含文档、测试和上游许可证；本地打包不等于发布到 GitHub。仅在获授权时推送到 origin，禁止强推和移动已有版本标签。

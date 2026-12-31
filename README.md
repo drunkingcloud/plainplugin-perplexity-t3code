@@ -11,7 +11,7 @@
 
 ## 首次使用
 
-先安装 Node.js 22.13+、Git 和官方 Perplexity CLI，完成登录、连接设备，并启动过一次 T3 Code。使用已获授权的 GitHub 账号，在 PowerShell 中执行：
+先安装 Node.js 22.13+ 和官方 Perplexity CLI，完成登录、连接设备，并启动过一次 T3 Code。可从 [Releases](https://github.com/drunkingcloud/plainplugin-perplexity-t3code/releases/latest) 下载附带的 perplexity-t3code 版本 ZIP，解压后在含 package.json 的目录从 npm.cmd test 开始执行。也可以安装 Git 并在 PowerShell 中克隆源码：
 
 ~~~powershell
 git clone https://github.com/drunkingcloud/plainplugin-perplexity-t3code.git

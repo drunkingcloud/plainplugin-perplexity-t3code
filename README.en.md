@@ -6,7 +6,7 @@ Use your signed-in Perplexity Computer account in T3 Code on Windows through the
 
 ## Quick start
 
-Install Git, Node.js 22.13 or newer and the official Perplexity CLI. Sign in, connect your device and start T3 Code at least once using its default data directory. Run these commands in PowerShell with repository access:
+Install Node.js 22.13 or newer and the official Perplexity CLI. Sign in, connect your device and start T3 Code at least once using its default data directory. Download the named ZIP from [Releases](https://github.com/drunkingcloud/plainplugin-perplexity-t3code/releases/latest), extract it and start at the npm test step in the folder containing package.json. Alternatively, use Git in PowerShell:
 
 ~~~powershell
 git clone https://github.com/drunkingcloud/plainplugin-perplexity-t3code.git

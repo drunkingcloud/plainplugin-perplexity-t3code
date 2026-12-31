@@ -1,5 +1,5 @@
 blank_issues_enabled: true
 contact_links:
   - name: 安全问题 / Security concerns
-    url: https://github.com/drunkingcloud/plainplugin-perplexity-t3code/blob/main/SECURITY.md
-    about: 请先阅读私密报告流程，不要在 Issue 中披露细节。
+    url: https://github.com/drunkingcloud/plainplugin-perplexity-t3code/security/advisories/new
+    about: 使用 GitHub 私密报告入口，不要在 Issue 中披露细节。

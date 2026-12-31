@@ -4,7 +4,7 @@
 
 ## 每次维护
 
-先看 [HANDOFF](docs/HANDOFF.md) 和 [ROADMAP](docs/ROADMAP.md)。origin 指向私有主仓库，upstream 只读。修改行为时同步 SPEC 和测试；修改模块关系时更新 ARCHITECTURE；改变关键取舍时追加设计决策。禁止把私人会话、设置或本机日志写入文档。
+先看 [HANDOFF](docs/HANDOFF.md) 和 [ROADMAP](docs/ROADMAP.md)。origin 指向公开主仓库，upstream 只读。修改行为时同步 SPEC 和测试；修改模块关系时更新 ARCHITECTURE；改变关键取舍时追加设计决策。禁止把私人会话、设置或本机日志写入文档。
 
 1. 确认工作目录、git status -sb、git log -3、git remote -v 和 npm.cmd run doctor。工作区有改动时先辨认归属，避免覆盖用户修改。doctor 的 match 只验证运行文件，不证明对话可用。
 2. 确认当前 CLI 的 computer acp --help、device status 和模型目录；只输出必要状态。不要读取或拷贝登录令牌。设备离线时由用户在自己的终端运行官方 CLI 的 device connect。不要绕过守护进程限制。

@@ -1,6 +1,6 @@
 # 安全策略 · Security policy
 
-**请勿在普通 Issue、PR、讨论区或 CI 日志中公开漏洞细节。** 即使仓库当前为私有，也不要把敏感资料写进可能长期保留的历史。
+**请勿在普通 Issue、PR、讨论区或 CI 日志中公开漏洞细节。** 请使用 [GitHub 私密安全报告](https://github.com/drunkingcloud/plainplugin-perplexity-t3code/security/advisories/new)，不要把敏感资料写进公开历史。
 
 ## 报告渠道
 
