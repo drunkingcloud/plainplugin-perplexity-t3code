@@ -1,5 +1,14 @@
 const test = require("node:test"),
   assert = require("node:assert/strict");
+test("native mode persists across reopen and rejects workspace mismatch", (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mode-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const { binding } = require("../store.cjs"),
+    id = randomUUID();
+  binding(id, dir, dir).save("plan");
+  assert.equal(binding(id, dir, dir).mode, "plan");
+  assert.throws(() => binding(id, process.cwd(), dir));
+});
 const { randomUUID } = require("node:crypto"),
   fs = require("node:fs"),
   os = require("node:os"),

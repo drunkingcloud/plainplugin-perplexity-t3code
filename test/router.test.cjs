@@ -5,6 +5,27 @@ const fs = require("node:fs"),
   path = require("node:path");
 const { router } = require("../router.cjs");
 const { deploy } = require("../install.cjs");
+test("no silent MCP loss or restricted mode downgrade", async () => {
+  const api = setup({ mode: "exec" });
+  await assert.rejects(
+    api.dispatch("session/new", { mcpServers: [{ name: "demo" }] }),
+    /MCP/,
+  );
+  await assert.rejects(api.dispatch("session/new", { modeId: "plan" }), /模式/);
+  assert.deepEqual(api.calls, []);
+  const s = await api.dispatch("session/new");
+  await assert.rejects(
+    api.dispatch("session/set_mode", { ...s, modeId: "plan" }),
+    /模式/,
+  );
+  await assert.rejects(
+    api.dispatch("session/prompt", {
+      ...s,
+      prompt: [{ type: "text", text: "/plan on" }],
+    }),
+    /模式/,
+  );
+});
 test("mixed local commands never swallow attachments", async () => {
   const api = setup();
   const s = await api.dispatch("session/new", { cwd: process.cwd() });

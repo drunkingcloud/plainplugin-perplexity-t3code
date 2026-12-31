@@ -57,6 +57,33 @@ function store(dir = path.join(root, "sessions")) {
     },
   };
 }
+function binding(id, cwd, dir = path.join(root, "native")) {
+  if (!uuid(id)) throw Error("Invalid native ID");
+  const workspace = canonical(cwd),
+    file = path.join(dir, id + ".json");
+  const saved = fs.existsSync(file)
+    ? JSON.parse(fs.readFileSync(file, "utf8"))
+    : null;
+  if (
+    saved &&
+    (saved.cwd !== workspace || !["code", "plan"].includes(saved.mode))
+  )
+    throw Error("Native workspace or mode mismatch");
+  return {
+    mode: saved?.mode,
+    save(mode) {
+      if (!["code", "plan"].includes(mode)) throw Error("Unknown mode");
+      fs.mkdirSync(dir, { recursive: true });
+      const tmp = file + "." + randomUUID() + ".tmp";
+      fs.writeFileSync(tmp, JSON.stringify({ cwd: workspace, mode }), {
+        flag: "wx",
+        mode: 0o600,
+      });
+      fs.renameSync(tmp, file);
+      this.mode = mode;
+    },
+  };
+}
 function transcript(raw, id) {
   const out = [];
   for (const s of raw.split(/\r?\n/)) {
@@ -75,4 +102,4 @@ function transcript(raw, id) {
   }
   return out;
 }
-module.exports = { store, uuid, root, canonical, transcript };
+module.exports = { store, uuid, root, canonical, transcript, binding };

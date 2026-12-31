@@ -82,6 +82,15 @@ test(
     assert.equal(result.stopReason, "end_turn");
     assert.deepEqual(requests, ["session/request_permission"]);
     assert.ok(updates.some((x) => x.content?.text?.includes("deny_1")));
+    await adapter.request("session/set_mode", { sessionId, modeId: "plan" });
+    await adapter.request("session/prompt", {
+      sessionId,
+      prompt: [{ type: "text", text: "TRIGGER_PERM" }],
+    });
+    assert.equal(requests.length, 1);
+    assert.ok(
+      updates.some((x) => x.content?.text?.includes("Plan mode blocked")),
+    );
     assert.ok(
       updates.some(
         (x) =>

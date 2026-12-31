@@ -37,20 +37,39 @@ function native(client, options = {}) {
       ? withWake((...args) => peer.request(...args), work, cwd)
       : work();
   const queue = [];
+  let bound, id;
   peer.onAnyNotification((method, params) => {
     if (disposed) return;
     if (active) client.notify(method, params);
     else queue.push([method, params]);
   });
-  peer.onRequest("session/request_permission", (params) => {
-    if (!active || disposed) return { outcome: { outcome: "cancelled" } };
-    return client.request("session/request_permission", params);
+  peer.onRequest("session/request_permission", async (params) => {
+    const denied = { outcome: { outcome: "cancelled" } };
+    if (!active || disposed || params.sessionId !== id) return denied;
+    try {
+      const r = await client.request("session/request_permission", params);
+      if (
+        !disposed &&
+        r?.outcome?.outcome === "selected" &&
+        params.options?.some((o) => o.optionId === r.outcome.optionId)
+      )
+        return r;
+    } catch {}
+    return denied;
   });
   return {
     async open(init, method, params, timeout) {
       await peer.request("initialize", init, timeout);
       cwd = params.cwd;
-      if (method === "session/load") {
+      if (
+        !options.upstreamFactory &&
+        ["session/load", "session/resume"].includes(method)
+      )
+        bound = require("./store.cjs").binding(params.sessionId, cwd);
+      if (
+        method === "session/load" ||
+        (method === "session/resume" && bound && !bound.mode)
+      ) {
         const { canonical, uuid } = require("./store.cjs");
         const scope = canonical(cwd);
         if (!uuid(params.sessionId)) throw Error("Invalid session ID");
@@ -72,6 +91,21 @@ function native(client, options = {}) {
       const result = remember(
         await wake(() => peer.request(method, params, timeout)),
       );
+      id = result.sessionId || params.sessionId;
+      if (!options.upstreamFactory && method !== "session/list") {
+        bound ??= require("./store.cjs").binding(id, cwd);
+        if (bound.mode === "plan") {
+          const r = remember(
+            await peer.request(
+              "session/set_config_option",
+              { sessionId: id, configId: "mode", value: "plan" },
+              5000,
+            ),
+          );
+          result.configOptions = r.configOptions;
+          if (result.modes) result.modes.currentModeId = "plan";
+        } else if (!bound.mode) bound.save("code");
+      }
       // The CLI's "default" omits thought_level, so T3 cannot render
       // per-model efforts. Select its own advertised default for new chats.
       if (
@@ -115,6 +149,13 @@ function native(client, options = {}) {
       queue.length = 0;
     },
     request(method, params) {
+      const next =
+        method === "session/set_mode"
+          ? params.modeId
+          : method === "session/set_config_option" && params.configId === "mode"
+            ? params.value
+            : null;
+      if (next === "plan") bound?.save("plan");
       if (
         method === "session/set_config_option" &&
         ["effort", "reasoning_effort"].includes(params.configId)
@@ -124,7 +165,10 @@ function native(client, options = {}) {
       }
       return wake(() =>
         peer.request(method, params, method === "session/prompt" ? 0 : 15000),
-      ).then(remember);
+      ).then((r) => {
+        if (next === "code") bound?.save("code");
+        return remember(r);
+      });
     },
     cancel(params) {
       peer.notify("session/cancel", params);

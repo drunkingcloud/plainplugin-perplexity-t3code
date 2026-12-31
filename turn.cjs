@@ -22,6 +22,8 @@ function run({
     "exec",
     "--json",
     "--usage",
+    "--on-interaction",
+    "fail",
     ...files.flatMap((f) => ["--attach", f]),
     ...(skill ? ["--skill", skill] : []),
     "--verbose=2",

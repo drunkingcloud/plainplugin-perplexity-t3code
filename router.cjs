@@ -76,6 +76,24 @@ function router({ client, exec, native, mode, breaker, timeout = 10500 }) {
     return result;
   }
   async function dispatch(method, p = {}) {
+    if (
+      p.mcpServers != null &&
+      (!Array.isArray(p.mcpServers) || p.mcpServers.length)
+    )
+      throw new JsonRpcError(
+        -32602,
+        "当前 CLI 桥接不支持外部 MCP 服务器，未启动任何服务。",
+      );
+    if (
+      [
+        "session/new",
+        "session/load",
+        "session/resume",
+        "session/fork",
+      ].includes(method) &&
+      (p.modeId || p.mode)
+    )
+      throw new JsonRpcError(-32602, "请在会话建立后单独设置模式。");
     if (method === "initialize") {
       init = p;
       return {
@@ -149,6 +167,45 @@ function router({ client, exec, native, mode, breaker, timeout = 10500 }) {
     if (!sessions.has(p.sessionId))
       throw new JsonRpcError(-32602, "Unknown session; no message sent");
     const instance = sessions.get(p.sessionId);
+    if (
+      method === "session/set_mode" ||
+      (method === "session/set_config_option" && p.configId === "mode")
+    ) {
+      const value = method === "session/set_mode" ? p.modeId : p.value;
+      if (!instance || !["plan", "code"].includes(value))
+        throw new JsonRpcError(-32602, "此后端不支持所选模式，未更改权限。");
+    }
+    if (
+      method === "session/prompt" &&
+      p.prompt?.length === 1 &&
+      /^\/plan(?:\s|$)/i.test(p.prompt[0].text?.trim())
+    ) {
+      const arg = p.prompt[0].text.trim().slice(5).trim().toLowerCase();
+      if (!instance || !["on", "off", "plan", "code", ""].includes(arg))
+        throw new JsonRpcError(
+          -32602,
+          "原生模式请使用 /plan on 或 /plan off。Exec 不支持 Plan。",
+        );
+      const modeId = ["off", "code"].includes(arg) ? "code" : "plan";
+      await instance.request("session/set_mode", {
+        sessionId: p.sessionId,
+        modeId,
+      });
+      notify("session/update", {
+        sessionId: p.sessionId,
+        update: {
+          sessionUpdate: "agent_message_chunk",
+          content: {
+            type: "text",
+            text:
+              modeId === "plan"
+                ? "Plan：拒绝变更类权限请求，不是系统沙箱。"
+                : "已切换到 Code 模式。",
+          },
+        },
+      });
+      return { stopReason: "end_turn" };
+    }
     if (
       method === "session/prompt" &&
       p.prompt?.some((b) => b.type !== "text") &&
