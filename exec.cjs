@@ -4,17 +4,14 @@ const { store, root } = require("./store.cjs");
 const db = store();
 const { randomUUID } = require("node:crypto");
 const { join } = require("node:path");
-const {
-  resolvePerplexityBin,
-  createCliHelper,
-} = require("./vendor/ichen/src/cli-helper.mjs");
+const { resolvePerplexityBin } = require("./vendor/ichen/src/cli-helper.mjs");
 const {
   BUILTIN_SLASH_COMMANDS,
   parseLocalSlashCommand,
 } = require("./vendor/ichen/src/session-enhancer.mjs");
 const { JsonRpcError } = require("./vendor/ichen/src/jsonrpc.mjs");
 const cli = resolvePerplexityBin(),
-  helper = createCliHelper();
+  helper = require("./cli.cjs").cliHelper();
 const sessions = new Map();
 const { execFile } = require("node:child_process");
 const fs = require("node:fs");

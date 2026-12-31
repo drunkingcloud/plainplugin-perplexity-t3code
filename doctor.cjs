@@ -12,7 +12,12 @@ async function check() {
   const cfg = JSON.parse(
     fs.readFileSync(path.join(t3, "userdata", "settings.json"), "utf8"),
   );
-  const primary = cfg.providerInstances.perplexityComputer;
+  const primary = cfg.providerInstances?.perplexityComputer;
+  if (!primary) {
+    console.log("未安装 Perplexity Computer。请运行 npm.cmd run deploy");
+    process.exitCode = 1;
+    return;
+  }
   const entry = primary.config.commandArgs[0],
     dir = path.dirname(entry);
   let cached = {};
@@ -32,6 +37,8 @@ async function check() {
   const upstream = "vendor/ichen/src";
   const paths = [
     ...files,
+    "vendor/ichen/LICENSE",
+    "vendor/ichen/package.json",
     ...fs
       .readdirSync(path.join(__dirname, upstream))
       .map((f) => path.join(upstream, f)),

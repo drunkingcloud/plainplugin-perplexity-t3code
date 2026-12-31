@@ -77,6 +77,12 @@ function router({ client, exec, native, mode, breaker, timeout = 10500 }) {
   }
   async function dispatch(method, p = {}) {
     if (
+      Array.isArray(p.mcpServers) &&
+      p.mcpServers.length &&
+      p.mcpServers.every((s) => s?.name === "t3-code")
+    )
+      p = { ...p, mcpServers: [] };
+    if (
       p.mcpServers != null &&
       (!Array.isArray(p.mcpServers) || p.mcpServers.length)
     )
@@ -229,7 +235,8 @@ function router({ client, exec, native, mode, breaker, timeout = 10500 }) {
               " | " +
               (instance ? "native" : "exec") +
               " | " +
-              mode,
+              mode +
+              " | MCP: off",
           },
         },
       });

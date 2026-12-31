@@ -5,6 +5,49 @@ const fs = require("node:fs"),
   path = require("node:path");
 const { router } = require("../router.cjs");
 const { deploy } = require("../install.cjs");
+test("T3 optional local server is never forwarded to Computer", async () => {
+  const api = setup({ mode: "exec" });
+  await api.dispatch("session/new", {
+    mcpServers: [{ name: "t3-code", command: "not-run" }],
+  });
+  assert.deepEqual(api.calls, ["exec:session/new"]);
+});
+test("fresh T3 install, upgrade, rollback and uninstall isolate settings", (t) => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "t3-clean-"));
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+  const file = path.join(home, "userdata", "settings.json");
+  fs.mkdirSync(path.dirname(file));
+  const old = {
+    theme: "test",
+    providerInstances: { other: { enabled: true } },
+  };
+  fs.writeFileSync(file, JSON.stringify(old));
+  const read = () => JSON.parse(fs.readFileSync(file));
+  const first = deploy(home);
+  assert.equal(
+    read().providerInstances.perplexityComputer.config.commandPath,
+    process.execPath,
+  );
+  assert.notEqual(deploy(home), first);
+  assert.equal(deploy(home, true), first);
+  assert.equal(deploy(home, true), null);
+  assert.deepEqual(read(), old);
+  deploy(home);
+  deploy(home, "uninstall");
+  assert.deepEqual(read(), old);
+});
+test("refuse unrelated provider with matching ID", (t) => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "t3-conflict-"));
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(home, "userdata"));
+  const f = path.join(home, "userdata", "settings.json");
+  const raw = JSON.stringify({
+    providerInstances: { perplexityComputer: { driver: "other" } },
+  });
+  fs.writeFileSync(f, raw);
+  assert.throws(() => deploy(home));
+  assert.equal(fs.readFileSync(f, "utf8"), raw);
+});
 test("no silent MCP loss or restricted mode downgrade", async () => {
   const api = setup({ mode: "exec" });
   await assert.rejects(

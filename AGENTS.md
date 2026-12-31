@@ -27,4 +27,4 @@ vendor/ichen 是保留历史的 Git subtree，不是 submodule。原始标签映
 
 ## 可继续的工作
 
-优先定位 Windows 官方 ACP 的 session/new 超时；先单独测原生，再比较增强版，避免反复创建空会话。其次验收真实取消、权限提示和桌面 Diff，验证后才扩大 auto 的能力声明。无需后台定时升级。
+Windows 原生超时已有只读唤醒兼容，保留回归测试。后续优先验收真实权限提示和桌面 Diff，核实官方原生 fork 是否提供可持久化的任务 ID。不要把 T3 内置 t3-code 的可选配置转发给 CLI。修改上游固定版本时同时更新 upstream.cjs、release.cjs 和 README。打包使用 npm.cmd run release，仅供本地，不进行后台定时升级。

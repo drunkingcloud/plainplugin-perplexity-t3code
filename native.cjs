@@ -3,7 +3,7 @@
 const { PassThrough } = require("node:stream");
 const { JsonRpcPeer } = require("./vendor/ichen/src/jsonrpc.mjs");
 const { createAcpServer } = require("./vendor/ichen/src/server.mjs");
-const { createCliHelper } = require("./vendor/ichen/src/cli-helper.mjs");
+const { cliHelper: createCliHelper } = require("./cli.cjs");
 const { buildModelsState } = require("./vendor/ichen/src/session-enhancer.mjs");
 // Windows CLI may leave a completed request queued until another input arrives.
 // One workspace-scoped, read-only request. Never submit a second prompt.
@@ -40,6 +40,16 @@ function native(client, options = {}) {
   let bound, id;
   peer.onAnyNotification((method, params) => {
     if (disposed) return;
+    const u = params?.update;
+    if (
+      u?.sessionUpdate === "available_commands_update" &&
+      Array.isArray(u.availableCommands) &&
+      !u.availableCommands.some((c) => c.name === "backend")
+    )
+      u.availableCommands.push({
+        name: "backend",
+        description: "查看桥接版本、后端和 MCP 状态",
+      });
     if (active) client.notify(method, params);
     else queue.push([method, params]);
   });
@@ -149,6 +159,13 @@ function native(client, options = {}) {
       queue.length = 0;
     },
     request(method, params) {
+      if (
+        method === "session/prompt" &&
+        params.prompt?.some((b) => b.type !== "text")
+      ) {
+        const batch = require("./content.cjs").prepare(params.prompt, cwd);
+        batch.cleanup();
+      }
       const next =
         method === "session/set_mode"
           ? params.modeId

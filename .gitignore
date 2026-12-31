@@ -4,3 +4,4 @@ node_modules/
 models-v2.json
 .env*
 .scratch/
+dist/

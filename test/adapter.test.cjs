@@ -8,6 +8,15 @@ const { EventEmitter } = require("node:events"),
 const fs = require("node:fs"),
   path = require("node:path"),
   { randomUUID } = require("node:crypto");
+test("session usage allows slow CLI responses without replay", async () => {
+  const calls = [];
+  const h = require("../cli.cjs").cliHelper((bin, args, opts, cb) => {
+    calls.push(opts.timeout);
+    cb(null, '{"credits":1}', "");
+  });
+  assert.equal((await h.getSessionUsage(randomUUID())).data.credits, 1);
+  assert.deepEqual(calls, [15000]);
+});
 test("stream cumulative updates without duplicates, suppress user messages", () => {
   const out = [],
     handle = events((x) => out.push(x), process.cwd());

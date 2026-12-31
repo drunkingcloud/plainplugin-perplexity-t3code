@@ -6,6 +6,7 @@ const { version } = require("./package.json");
 const files = [
   "package.json",
   "bridge.cjs",
+  "cli.cjs",
   "native.cjs",
   "router.cjs",
   "exec.cjs",
@@ -18,8 +19,32 @@ const files = [
 function deploy(home, rollback = false) {
   const dir = path.join(home, "tools", "perplexity-computer");
   const settings = path.join(home, "userdata", "settings.json");
-  const raw = fs.readFileSync(settings, "utf8"),
-    cfg = JSON.parse(raw);
+  assert(fs.existsSync(path.dirname(settings)), "Start T3 Code first");
+  const exists = fs.existsSync(settings);
+  const raw = exists ? fs.readFileSync(settings, "utf8") : "{}",
+    cfg = JSON.parse(raw.replace(/^\uFEFF/, ""));
+  assert(cfg && typeof cfg === "object" && !Array.isArray(cfg));
+  const hadProviders = Object.hasOwn(cfg, "providerInstances");
+  if (!hadProviders) cfg.providerInstances = {};
+  assert(
+    cfg.providerInstances &&
+      typeof cfg.providerInstances === "object" &&
+      !Array.isArray(cfg.providerInstances),
+  );
+  const fresh = !Object.hasOwn(cfg.providerInstances, "perplexityComputer");
+  if (fresh) {
+    assert(!rollback, "No Perplexity Computer installation");
+    cfg.providerInstances.perplexityComputer = {
+      driver: "acpRegistry",
+      displayName: "Perplexity Computer",
+      enabled: true,
+      config: {
+        source: "local",
+        commandPath: process.execPath,
+        commandArgs: [],
+      },
+    };
+  }
   const { perplexityComputer: primary, perplexityEnhanced: extra } =
     cfg.providerInstances;
   assert(
@@ -37,9 +62,17 @@ function deploy(home, rollback = false) {
     );
     fs.accessSync(file);
   }
-  assert(args.length === 1, "Unexpected provider arguments");
-  validate(current);
-  const release = "v" + version + "-" + Date.now();
+  if (!fresh) {
+    assert(args.length === 1, "Unexpected provider arguments");
+    validate(current);
+  }
+  const release =
+    "v" +
+    version +
+    "-" +
+    Date.now() +
+    "-" +
+    require("node:crypto").randomUUID().slice(0, 8);
   const target = path.join(dir, release);
   const previous = "previous.json";
   const isExtra =
@@ -51,8 +84,17 @@ function deploy(home, rollback = false) {
     const saved = JSON.parse(
       fs.readFileSync(path.join(path.dirname(current), previous), "utf8"),
     );
-    validate(saved.entry);
-    primary.config.commandArgs = [saved.entry];
+    if (rollback === "uninstall" || saved.entry === null) {
+      delete cfg.providerInstances.perplexityComputer;
+      if (
+        saved.hadProviders === false &&
+        !Object.keys(cfg.providerInstances).length
+      )
+        delete cfg.providerInstances;
+    } else {
+      validate(saved.entry);
+      primary.config.commandArgs = [saved.entry];
+    }
     if (
       isExtra &&
       extra.config.commandArgs[0] === saved.extraPath &&
@@ -60,6 +102,7 @@ function deploy(home, rollback = false) {
     )
       extra.enabled = saved.enabled;
   } else {
+    fs.mkdirSync(dir, { recursive: true });
     fs.mkdirSync(target);
     for (const f of files)
       fs.copyFileSync(path.join(__dirname, f), path.join(target, f));
@@ -69,7 +112,7 @@ function deploy(home, rollback = false) {
         recursive: true,
       });
     }
-    const saved = { entry: current };
+    const saved = { entry: current ?? null, hadProviders };
     if (isExtra) {
       saved.extraPath = extra.config.commandArgs[0];
       saved.enabled = extra.enabled;
@@ -81,19 +124,30 @@ function deploy(home, rollback = false) {
   }
   const backup = settings + ".before-" + release + ".bak",
     tmp = backup + ".tmp";
-  fs.copyFileSync(settings, backup, fs.constants.COPYFILE_EXCL);
+  if (exists) fs.copyFileSync(settings, backup, fs.constants.COPYFILE_EXCL);
   fs.writeFileSync(tmp, JSON.stringify(cfg, null, 2) + "\n", { flag: "wx" });
   assert.equal(
-    fs.readFileSync(settings, "utf8"),
+    exists
+      ? fs.readFileSync(settings, "utf8")
+      : fs.existsSync(settings)
+        ? null
+        : "{}",
     raw,
     "Settings changed; retry",
   );
   fs.renameSync(tmp, settings);
   assert.deepEqual(JSON.parse(fs.readFileSync(settings, "utf8")), cfg);
-  return primary.config.commandArgs[0];
+  return (
+    cfg.providerInstances?.perplexityComputer?.config.commandArgs[0] ?? null
+  );
 }
 if (require.main === module)
   console.log(
-    deploy(path.join(os.homedir(), ".t3"), process.argv.includes("--rollback")),
+    deploy(
+      path.join(os.homedir(), ".t3"),
+      process.argv.includes("--uninstall")
+        ? "uninstall"
+        : process.argv.includes("--rollback"),
+    ) ?? "Provider removed; backups retained",
   );
 module.exports = { deploy, files };
