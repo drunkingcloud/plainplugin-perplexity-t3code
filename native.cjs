@@ -50,6 +50,25 @@ function native(client, options = {}) {
     async open(init, method, params, timeout) {
       await peer.request("initialize", init, timeout);
       cwd = params.cwd;
+      if (method === "session/load") {
+        const { canonical, uuid } = require("./store.cjs");
+        const scope = canonical(cwd);
+        if (!uuid(params.sessionId)) throw Error("Invalid session ID");
+        let cursor,
+          found = false;
+        for (let i = 0; i < 20; i++) {
+          const page = await wake(() =>
+            peer.request("session/list", { cwd, cursor }, timeout),
+          );
+          found = page.sessions?.some(
+            (s) =>
+              s.sessionId === params.sessionId && canonical(s.cwd) === scope,
+          );
+          if (found || !page.nextCursor) break;
+          cursor = page.nextCursor;
+        }
+        if (!found) throw Error("会话不在当前项目列表中，未加载");
+      }
       const result = remember(
         await wake(() => peer.request(method, params, timeout)),
       );

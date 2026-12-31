@@ -1,8 +1,12 @@
 const { JsonRpcError } = require("./vendor/ichen/src/jsonrpc.mjs");
 const { version } = require("./package.json");
+const { canonical, uuid } = require("./store.cjs");
 const methods = [
   "initialize",
   "session/new",
+  "session/list",
+  "session/load",
+  "session/fork",
   "session/resume",
   "session/set_config_option",
   "session/set_model",
@@ -21,7 +25,7 @@ function router({ client, exec, native, mode, breaker, timeout = 10500 }) {
   let init = {},
     closed = false;
   async function open(method, p) {
-    const resume = method === "session/resume";
+    const resume = method === "session/resume" || method === "session/load";
     if (resume && sessions.has(p.sessionId))
       throw new JsonRpcError(-32600, "Session already open");
     // Persisted v1.5 mappings take precedence over current launch preferences.
@@ -82,8 +86,13 @@ function router({ client, exec, native, mode, breaker, timeout = 10500 }) {
           version,
         },
         agentCapabilities: {
-          loadSession: false,
-          sessionCapabilities: { resume: {}, close: {} },
+          loadSession: true,
+          sessionCapabilities: {
+            list: {},
+            ...(mode === "exec" ? { fork: {} } : {}),
+            resume: {},
+            close: {},
+          },
           promptCapabilities: {
             image: true,
             embeddedContext: true,
@@ -92,7 +101,50 @@ function router({ client, exec, native, mode, breaker, timeout = 10500 }) {
         authMethods: [],
       };
     }
-    if (method === "session/new" || method === "session/resume")
+    if (method === "session/list") {
+      if (!p.cwd) return { sessions: [] };
+      const cwd = canonical(p.cwd);
+      const local = exec.list(p.cwd);
+      const ids = new Set(local.map((x) => x.thread));
+      const rows = p.cursor ? [] : local.map(({ thread, ...rest }) => rest);
+      if (mode === "exec") return { sessions: rows };
+      const a = native(client);
+      opening.add(a);
+      try {
+        const r = await a.open(
+          init,
+          method,
+          { cwd: p.cwd, cursor: p.cursor },
+          15000,
+        );
+        for (const x of r.sessions || []) {
+          try {
+            if (
+              uuid(x.sessionId) &&
+              !ids.has(x.sessionId) &&
+              canonical(x.cwd) === cwd
+            )
+              rows.push(x);
+          } catch {}
+        }
+        return { sessions: rows, nextCursor: r.nextCursor };
+      } finally {
+        opening.delete(a);
+        await a.close();
+      }
+    }
+    if (method === "session/fork") {
+      if (!exec.has(p.sessionId) || sessions.get(p.sessionId))
+        throw new JsonRpcError(-32602, "仅支持已保存的 Exec 会话分叉");
+      const r = await exec.rpc(method, p, notify);
+      sessions.set(r.sessionId, null);
+      return r;
+    }
+    if (
+      method === "session/new" ||
+      method === "session/resume" ||
+      method === "session/load"
+    )
       return open(method, p);
     if (!sessions.has(p.sessionId))
       throw new JsonRpcError(-32602, "Unknown session; no message sent");

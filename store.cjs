@@ -16,6 +16,25 @@ function store(dir = path.join(root, "sessions")) {
     return path.join(dir, id + ".json");
   }
   return {
+    list(cwd) {
+      canonical(cwd);
+      const rows = [];
+      for (const name of fs.readdirSync(dir)) {
+        if (!name.endsWith(".json")) continue;
+        const sessionId = name.slice(0, -5);
+        try {
+          const { model, thread } = this.restore(sessionId, cwd);
+          rows.push({
+            sessionId,
+            cwd,
+            thread,
+            title: "Exec · " + model + " · " + sessionId.slice(0, 8),
+            updatedAt: fs.statSync(file(sessionId)).mtime.toISOString(),
+          });
+        } catch {}
+      }
+      return rows.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+    },
     has(id) {
       return uuid(id) && fs.existsSync(file(id));
     },
@@ -38,4 +57,22 @@ function store(dir = path.join(root, "sessions")) {
     },
   };
 }
-module.exports = { store, uuid, root };
+function transcript(raw, id) {
+  const out = [];
+  for (const s of raw.split(/\r?\n/)) {
+    if (!s.trim()) continue;
+    const x = JSON.parse(s);
+    if (x.task_id !== id) throw Error("Unexpected session history");
+    if (x.type !== "item") continue;
+    const user = x.kind === "user_message";
+    if (!user && x.kind !== "answer_markdown") continue;
+    const text = user ? x.text : x.markdown;
+    if (typeof text === "string" && text)
+      out.push({
+        sessionUpdate: user ? "user_message_chunk" : "agent_message_chunk",
+        content: { type: "text", text },
+      });
+  }
+  return out;
+}
+module.exports = { store, uuid, root, canonical, transcript };

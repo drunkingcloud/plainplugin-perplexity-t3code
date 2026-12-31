@@ -127,11 +127,42 @@ async function rpc(method, p, notify) {
   const fail = (code, message) => {
     throw new JsonRpcError(code, message);
   };
-  if (method === "session/new" || method === "session/resume") {
-    const restoring = method === "session/resume";
+  if (
+    ["session/new", "session/resume", "session/load", "session/fork"].includes(
+      method,
+    )
+  ) {
+    const restoring = method === "session/resume" || method === "session/load";
+    const fork = method === "session/fork";
     const sessionId = restoring ? p.sessionId : randomUUID();
     if (sessions.get(sessionId)?.cancel) return fail(-32600, "Session busy");
-    const saved = restoring ? db.restore(sessionId, p.cwd) : null;
+    if (fork && sessions.get(p.sessionId)?.cancel)
+      return fail(-32600, "Session busy");
+    const saved = restoring || fork ? db.restore(p.sessionId, p.cwd) : null;
+    if (method === "session/load") {
+      const { stdout } = await require("node:util")
+        .promisify(execFile)(
+          cli,
+          [
+            "computer",
+            "session",
+            "export",
+            saved.thread,
+            "--format",
+            "jsonl",
+            "--non-interactive",
+          ],
+          { windowsHide: true, timeout: 20000, maxBuffer: 16 * 1024 * 1024 },
+        )
+        .catch(() => {
+          throw Error("无法读取历史，请改用 resume");
+        });
+      for (const update of require("./store.cjs").transcript(
+        stdout,
+        saved.thread,
+      ))
+        notify("session/update", { sessionId, update });
+    }
     const list = await (catalog ??= load().catch((e) => {
       catalog = null;
       throw e;
@@ -152,7 +183,8 @@ async function rpc(method, p, notify) {
     if (saved) {
       select(state, saved.model);
       state.effort = saved.effort;
-      state.thread = saved.thread;
+      if (fork) state.fork = saved.thread;
+      else state.thread = saved.thread;
     }
     sessions.set(sessionId, state);
     state.skills = helper.getSkills().catch(() => []);
@@ -315,6 +347,7 @@ async function rpc(method, p, notify) {
   }
 }
 module.exports = {
+  list: (cwd) => db.list(cwd),
   rpc,
   has: (id) => sessions.has(id) || db.has(id),
   shutdown() {

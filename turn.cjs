@@ -30,7 +30,13 @@ function run({
     "30m",
     ...(s.thread
       ? ["--resume", s.thread]
-      : ["--device", "here", "--no-project", ...flags]),
+      : [
+          ...(s.fork ? ["--fork", s.fork] : []),
+          "--device",
+          "here",
+          "--no-project",
+          ...flags,
+        ]),
     "-",
   ];
   const child = launch(cli, args, {
@@ -107,7 +113,11 @@ function run({
       try {
         const e = JSON.parse(raw);
         if (e.type === "session.started") {
-          if (!uuid(e.thread_id) || (s.thread && s.thread !== e.thread_id))
+          if (
+            !uuid(e.thread_id) ||
+            e.thread_id === s.fork ||
+            (s.thread && s.thread !== e.thread_id)
+          )
             throw Error("Computer session mismatch");
           s.thread = e.thread_id;
           started = true;
