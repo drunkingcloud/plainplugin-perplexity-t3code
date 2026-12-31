@@ -1,39 +1,47 @@
 # perplexity-t3code
 
-Windows 上的 Perplexity Computer → T3 Code ACP v1 本地适配器。当前为 1.5.0-beta.1。使用已登录的官方 CLI，运行时无第三方 npm 依赖。仅在信任的项目中使用，底层 Computer 会话可操作本机工作目录。
+Windows 上的 Perplexity Computer 双后端 ACP 提供方。T3 中继续选 **Perplexity Computer**。此目录是唯一维护入口；同级 perplexity-computer-acp 为原版对照，部署不依赖它。无需另外购买 API Key，真实任务使用已登录账号的 Computer 用量。
 
-## 在本机使用
+## 日常使用
 
-T3 中新建对话，选择 Perplexity Computer、模型和推理强度。首次发出消息后，切换模型或档位请新建会话。不要把 T3 界面上的权限模式当成底层 CLI 已实施的限制。涉及额外授权时在官方 Computer 会话中处理，本程序不代为授权。
+先在新会话中选择模型、推理强度和速度。发送 /backend 查询本次路由。Exec 还提供 /status（设备、模型、网页地址）、/open（会话链接）、/usage（当前会话用量）、/diff（远端差异）。这些查询不会把命令转发给模型。没有真实对话前后三项可能无记录。
 
-前提：Windows、Node.js 22+、官方 Perplexity CLI 已在个人终端登录、本机已有名为 perplexityComputer 的本地 ACP 提供方。安装脚本只升级该实例，不是新电脑的一键安装器。退出正在执行的任务后再切换版本。
+只在可信目录使用。T3 的权限档位不是 Exec 的安全边界。收到授权要求时请在官方会话中核实，不要自动批准。未实现本地 MCP 转发；不要把 Plan 模式或受限执行视为两个后端都具备的能力。Exec 只接受文本，换模型请新建会话。
+
+## 路由
+
+T3 ↔ bridge.cjs → router.cjs → native.cjs（上游 IchenDEV → 官方 ACP）或 exec.cjs（官方 exec --json → turn.cjs / events.cjs）。两个后端共用上游的 JSON-RPC 实现；Exec 还复用 CLI 定位、命令定义和查询方法。
+
+| 模式 | 新会话策略 |
+|---|---|
+| auto（默认） | 原生初始化与新建会话各限 5.5 秒。仅本地等待超时才释放该实例、回退 Exec，并在 15 分钟内跳过探测。冷却结束后下一个新会话重试。 |
+| exec | 跳过原生探测，适合当前原生服务不稳定的环境。 |
+| native | 只试原生，初始化和会话建立各限 20 秒；用于排错。 |
+
+可在 T3 的提供方环境变量中设置 PPLX_T3_BACKEND，或手动启动时用 node bridge.cjs --backend=exec。参数优先。模式只控制新会话；恢复时有本地映射的会话继续 Exec，其余走原生，失败就报错。不重放任务、不对授权错误降级。原生超时可能留下未发消息的空会话。自动模式只声明两边都能提供的基本能力，未开放全部上游接口。
+
+## 维护命令（PowerShell）
+
+要求 Windows、Node.js 22.13+、官方 CLI 已登录且设备在线、本机已有受支持的 T3 实例。无需 npm install。安装脚本是本机升级工具，不是新电脑通用安装器。
 
 ~~~powershell
-npm.cmd test
-node install.cjs
-# 回退到本机保留的 bridge-v2.cjs（v1.0.0），不覆盖其他提供方
-node install.cjs --rollback
+npm.cmd test          # 本地离线回归，不跑上游的实机测试
+npm.cmd run doctor    # 查看设备、版本、缓存、源码与部署是否一致
+npm.cmd run deploy    # 无任务运行时使用；备份后切换 T3 入口
+npm.cmd run rollback  # 回到前一次部署，仅修改相关提供方
 ~~~
 
-每次安装均在 %USERPROFILE%\.t3\tools\perplexity-computer 下生成独立副本。修改源代码不会影响运行中的版本。配置备份和 settings.json 同目录，可能包含用户设置，不要上传。Git 标签 v1.0.0 是原始单文件实现。
+部署会保留 perplexityComputer 实例 ID，停用识别到的独立 perplexityEnhanced，保留其配置。每个部署目录内的 previous.json 指向上版入口。回滚一次只退一个部署，连续发布相同版本时先核对路径。回退到旧版不会把新原生会话变成 Exec 会话。
 
-## 模块和数据
+## 数据边界
 
-- bridge.cjs：ACP 握手、模型目录、推理档位、session/new、session/resume、session/prompt、session/cancel 和 session/close。
-- events.cjs：接收 CLI 公开事件，将消息增量、进展、工具状态和差异片段转换为 ACP 通知。不把截断的 diff 当作完整文件。上游一次性发送的正文不会伪装成逐字流。
-- turn.cjs：通过标准输入传入提示，解析 NDJSON；收到取消时仅对本次会话 ID 请求 stop。无确认时提示核查。超时上限 30 分钟；Windows 下退出后最多另等 450ms 以排空管道。
-- store.cjs：%LOCALAPPDATA%\perplexity-t3code 下保存模型目录和 sessions\<ACP ID>.json。映射只含工作目录、模型、推理档位、Computer 会话 ID，不记录正文。T3 和官方 CLI 自己的记录不在此限制之内。建议切换账号前隔离旧映射。不要迁移凭据。
+- %LOCALAPPDATA%\perplexity-t3code：模型缓存、native-timeout、sessions 下的 Exec 映射。映射含项目路径、模型、推理档位和会话 ID，不记录正文。已保留 v1.5 格式。不要在不同账号间共享映射。
+- %USERPROFILE%\.t3\tools\perplexity-computer：运行副本和旧版本，不在此直接开发。
+- %USERPROFILE%\.t3\userdata：T3 配置及升级前备份，可能含私人设置，不上传。T3 和官方 CLI 各自管理对话和登录状态。
 
-## 测试和已知边界
+详细维护流程见 [AGENTS.md](AGENTS.md)，已验证范围见 [CHANGELOG.md](CHANGELOG.md)。
 
-默认 npm 测试是离线测试。node test/live.cjs 仅在用户自己的终端手动运行，会建立真实会话、消耗账号用量并创建临时测试文件。该测试需要 Gemini Neon Low、本机连接和工作目录访问能力。助手进程不能自行启动设备守护进程。
+## 上游与协议
 
-已通过运行中的 T3 验证：使用 Gemini 4 Neon Low 写入测试文件，结束空闲适配器后续聊，重新安装后读取该文件并复述先前约定。T3 事件中可见 tool_call 和 file_change。仅 v1.5 起创建且保存过映射的会话支持恢复；客户端须提交原 ACP ID 和相同工作目录。
-
-待人工验收：在 T3 发起一个耗时的无副作用任务，点击停止，核对对应网页任务已停止；检查增量显示、已截断的 diff、完整桌面重启恢复。尚未实现附件上传、权限弹窗、旧会话导入及中途换模型。
-
-## 协议资料
-
-- [Perplexity CLI 事件结构和停止语义](https://github.com/perplexityai/perplexity/blob/main/docs/automation/headless-exec.md)
-- [Perplexity CLI 命令](https://github.com/perplexityai/perplexity/blob/main/docs/reference/cli-commands.md)
-- [T3 Code ACP 提供方](https://raw.githubusercontent.com/pingdotgg/t3code/main/docs/user/providers-acp.md)
+- [IchenDEV/perplexity-computer-acp v0.1.0](https://github.com/IchenDEV/perplexity-computer-acp/tree/v0.1.0) 保留在 vendor/ichen，适用[上游 MIT 许可证](vendor/ichen/LICENSE)，版权归 IchenDEV。此工程不是其官方发行版。
+- [官方 CLI 事件和停止语义](https://github.com/perplexityai/perplexity/blob/main/docs/automation/headless-exec.md) · [T3 ACP 提供方](https://raw.githubusercontent.com/pingdotgg/t3code/main/docs/user/providers-acp.md)
