@@ -1,0 +1,36 @@
+name: 缺陷报告 / Bug report
+description: 可复现的非安全问题 / Non-security issues only
+title: "[Bug] "
+body:
+  - type: markdown
+    attributes:
+      value: "安全问题请先阅读 SECURITY.md。请勿上传完整配置、对话、凭据或原始日志。"
+  - type: input
+    id: versions
+    attributes:
+      label: 环境与版本 / Versions
+      description: Windows, T3 Code, Node.js, Perplexity CLI, bridge
+    validations:
+      required: true
+  - type: dropdown
+    id: backend
+    attributes:
+      label: 实际后端 / Backend
+      options:
+        - native
+        - exec
+        - 未知或无法启动 / Unknown
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 最小复现步骤 / Steps with synthetic data
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: 预期和实际结果 / Expected vs actual
+    validations:
+      required: true

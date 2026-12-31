@@ -1,0 +1,43 @@
+name: Windows CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  offline:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '22.13.1'
+          package-manager-cache: false
+      - name: Offline tests
+        run: npm.cmd test
+      - name: Build source ZIP
+        run: npm.cmd run release
+      - name: Verify packaged files and rerun offline tests
+        shell: pwsh
+        run: |
+          $zip = Get-Item dist/*.zip
+          $out = Join-Path $env:RUNNER_TEMP 'source-check'
+          Expand-Archive -LiteralPath $zip.FullName -DestinationPath $out
+          $root = Join-Path $out $zip.BaseName
+          foreach ($item in @('LICENSE','vendor/ichen/LICENSE','README.en.md','CONTRIBUTING.md','SECURITY.md','docs/HANDOFF.md')) {
+            if (!(Test-Path (Join-Path $root $item))) { throw "Missing: $item" }
+          }
+          npm.cmd --prefix $root test

@@ -1,5 +1,12 @@
 # plainplugin-perplexity-t3code
 
+[English](README.en.md) · [贡献指南](CONTRIBUTING.md) · [安全报告](SECURITY.md) · [MIT 许可](LICENSE)
+
+[![Windows CI](https://github.com/drunkingcloud/plainplugin-perplexity-t3code/actions/workflows/ci.yml/badge.svg)](https://github.com/drunkingcloud/plainplugin-perplexity-t3code/actions/workflows/ci.yml)
+![Node.js 22.13+](https://img.shields.io/badge/Node.js-22.13%2B-38763b)
+
+独立社区项目，非 Perplexity 或 T3 Code 官方产品。仅在可信工作区使用，Plan 模式不是系统沙箱。
+
 面向 Windows 的 T3 Code 智能体提供方，通过 ACP（Agent Client Protocol）连接已登录的 Perplexity Computer。当前运行版本 **v2.0.0**，在 T3 中选择 **Perplexity Computer**。不需要单独的 API Key，真实任务会使用账号的 Computer 用量。
 
 ## 首次使用
