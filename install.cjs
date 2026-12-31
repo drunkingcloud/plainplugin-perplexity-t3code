@@ -11,6 +11,7 @@ const files = [
   "exec.cjs",
   "turn.cjs",
   "events.cjs",
+  "content.cjs",
   "store.cjs",
 ];
 

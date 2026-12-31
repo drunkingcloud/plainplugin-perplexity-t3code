@@ -8,6 +8,8 @@ function run({
   prompt,
   emit,
   save,
+  files = [],
+  skill,
   launch = spawn,
   exec = execFile,
 }) {
@@ -19,6 +21,9 @@ function run({
     "computer",
     "exec",
     "--json",
+    "--usage",
+    ...files.flatMap((f) => ["--attach", f]),
+    ...(skill ? ["--skill", skill] : []),
     "--verbose=2",
     "--no-save-assets",
     "--timeout",

@@ -6,6 +6,21 @@ function events(emit, cwd) {
   const message = (text, kind = "agent_message_chunk") =>
     emit({ sessionUpdate: kind, content: { type: "text", text } });
   function handle(e) {
+    if (e.type === "turn.usage") {
+      if (Number.isFinite(e.credits) && e.credits >= 0)
+        emit({
+          sessionUpdate: "usage_update",
+          used: 0,
+          size: 0,
+          cost: { amount: e.credits, currency: "credits" },
+          _meta: {
+            stable: e.stable === true,
+            turnCredits: e.turn_credits ?? null,
+            estimated: e.estimated === true,
+          },
+        });
+      return;
+    }
     if (e.type === "turn.waited")
       return message("等待子任务完成。\n", "agent_thought_chunk");
     const i = e.item;

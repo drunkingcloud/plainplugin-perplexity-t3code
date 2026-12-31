@@ -1,4 +1,5 @@
 const { run } = require("./turn.cjs");
+const { prepare, skillInput } = require("./content.cjs");
 const { store, root } = require("./store.cjs");
 const db = store();
 const { randomUUID } = require("node:crypto");
@@ -113,6 +114,14 @@ commands.push({
   name: "backend",
   description: "查看统一版版本号、实际后端和路由模式",
 });
+commands.push(
+  { name: "skills", description: "列出已登录账号中的 Computer 技能" },
+  {
+    name: "skill",
+    description: "在新会话指定技能",
+    input: { hint: "名称 请求" },
+  },
+);
 async function rpc(method, p, notify) {
   const ok = (result) => result;
   const fail = (code, message) => {
@@ -146,6 +155,24 @@ async function rpc(method, p, notify) {
       state.thread = saved.thread;
     }
     sessions.set(sessionId, state);
+    state.skills = helper.getSkills().catch(() => []);
+    state.skills.then((skills) => {
+      if (!sessions.has(sessionId) || !skills.length) return;
+      const extras = skills
+        .filter((x) => !commands.some((c) => c.name === x.name))
+        .map((x) => ({
+          ...x,
+          input: { hint: "what to do" },
+          _meta: { "cognition.ai/category": "Skills" },
+        }));
+      notify("session/update", {
+        sessionId,
+        update: {
+          sessionUpdate: "available_commands_update",
+          availableCommands: [...commands, ...extras],
+        },
+      });
+    });
     setImmediate(() => {
       if (sessions.has(sessionId))
         notify("session/update", {
@@ -206,13 +233,15 @@ async function rpc(method, p, notify) {
   }
   if (method !== "session/prompt") return fail(-32601, "Unsupported method");
   if (s.cancel) return fail(-32600, "Turn already running");
-  if (p.prompt.some((b) => b.type !== "text"))
-    return fail(-32602, "Exec 后端当前只接受文本，附件没有发送。");
-  const prompt = p.prompt.map((b) => b.text).join("\n");
-  if (!prompt.trim()) return fail(-32602, "Text prompt required");
+  if (!p.prompt?.length) return fail(-32602, "Empty prompt");
   const emit = (update) =>
     notify("session/update", { sessionId: p.sessionId, update });
-  const cmd = parseLocalSlashCommand(p.prompt);
+  const cmd =
+    p.prompt.every((b) => b.type === "text") &&
+    (parseLocalSlashCommand(p.prompt) ??
+      (p.prompt.length === 1 && p.prompt[0].text?.trim() === "/skills"
+        ? { name: "skills" }
+        : null));
   if (cmd) {
     if (!commands.some((x) => x.name === cmd.name))
       return fail(-32602, "Exec 不支持此命令；没有将其转发给模型。");
@@ -220,7 +249,11 @@ async function rpc(method, p, notify) {
       ? "https://www.perplexity.ai/computer/tasks/" + s.thread
       : "尚未开始远端对话";
     let text = url;
-    if (cmd.name === "status") {
+    if (cmd.name === "skills") {
+      text =
+        (await s.skills).map((x) => x.name + ": " + x.description).join("\n") ||
+        "暂无可用技能";
+    } else if (cmd.name === "status") {
       const device = await helper.getDeviceStatus();
       text = [
         "Backend: exec",
@@ -247,8 +280,39 @@ async function rpc(method, p, notify) {
     });
     return { stopReason: "end_turn" };
   }
-  const input = !s.thread && s.context ? s.context + "\n\n" + prompt : prompt;
-  return run({ cli, s, id: p.sessionId, prompt: input, emit, save: db.save });
+  const batch = prepare(p.prompt, s.cwd);
+  let cancelled = false;
+  s.cancel = () => {
+    cancelled = true;
+  };
+  try {
+    const { text, skill } = skillInput(
+      batch.text,
+      /^\s*[/$]/.test(batch.text) ? await s.skills : [],
+      !!s.thread,
+    );
+    if (cancelled) return { stopReason: "cancelled" };
+    const prompt = text.trim()
+      ? text
+      : batch.files.length
+        ? "请查看所附文件。"
+        : "";
+    if (!prompt) return fail(-32602, "Empty prompt");
+    const input = !s.thread && s.context ? s.context + "\n\n" + prompt : prompt;
+    return await run({
+      cli,
+      s,
+      id: p.sessionId,
+      prompt: input,
+      files: batch.files,
+      skill,
+      emit,
+      save: db.save,
+    });
+  } finally {
+    s.cancel = null;
+    batch.cleanup();
+  }
 }
 module.exports = {
   rpc,

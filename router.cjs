@@ -85,8 +85,8 @@ function router({ client, exec, native, mode, breaker, timeout = 10500 }) {
           loadSession: false,
           sessionCapabilities: { resume: {}, close: {} },
           promptCapabilities: {
-            image: mode === "native",
-            embeddedContext: mode === "native",
+            image: true,
+            embeddedContext: true,
           },
         },
         authMethods: [],
@@ -97,6 +97,12 @@ function router({ client, exec, native, mode, breaker, timeout = 10500 }) {
     if (!sessions.has(p.sessionId))
       throw new JsonRpcError(-32602, "Unknown session; no message sent");
     const instance = sessions.get(p.sessionId);
+    if (
+      method === "session/prompt" &&
+      p.prompt?.some((b) => b.type !== "text") &&
+      p.prompt.some((b) => b.type === "text" && /^\s*\//.test(b.text))
+    )
+      throw new JsonRpcError(-32602, "请将斜杠命令与附件分开发送。");
     if (
       method === "session/prompt" &&
       p.prompt?.length === 1 &&

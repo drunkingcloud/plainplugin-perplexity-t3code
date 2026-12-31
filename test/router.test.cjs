@@ -5,6 +5,18 @@ const fs = require("node:fs"),
   path = require("node:path");
 const { router } = require("../router.cjs");
 const { deploy } = require("../install.cjs");
+test("mixed local commands never swallow attachments", async () => {
+  const api = setup();
+  const s = await api.dispatch("session/new", { cwd: process.cwd() });
+  await assert.rejects(
+    api.dispatch("session/prompt", {
+      ...s,
+      prompt: [{ type: "text", text: "/usage" }, { type: "image" }],
+    }),
+    /附件/,
+  );
+  assert.deepEqual(api.calls, ["session/new"]);
+});
 const timeout = Object.assign(
   Error('native request "session/new" timed out after 20ms'),
   { code: -32001 },
