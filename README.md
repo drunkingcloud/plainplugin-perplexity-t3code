@@ -1,6 +1,33 @@
-# perplexity-t3code v2.0
+# plainplugin-perplexity-t3code
 
-Windows 上的 Perplexity Computer 双后端 ACP 提供方。T3 中继续选 **Perplexity Computer**。此目录是唯一维护入口；同级 perplexity-computer-acp 为原版对照，部署不依赖它。无需另外购买 API Key，真实任务使用已登录账号的 Computer 用量。
+面向 Windows 的 T3 Code 智能体提供方，通过 ACP（Agent Client Protocol）连接已登录的 Perplexity Computer。当前运行版本 **v2.0.0**，在 T3 中选择 **Perplexity Computer**。不需要单独的 API Key，真实任务会使用账号的 Computer 用量。
+
+## 首次使用
+
+先安装 Node.js 22.13+、Git 和官方 Perplexity CLI，完成登录、连接设备，并启动过一次 T3 Code。使用已获授权的 GitHub 账号，在 PowerShell 中执行：
+
+~~~powershell
+git clone https://github.com/drunkingcloud/plainplugin-perplexity-t3code.git
+cd plainplugin-perplexity-t3code
+npm.cmd test
+# 以下命令会修改本机 T3 配置，确认没有正在运行的任务后再执行
+npm.cmd run deploy
+npm.cmd run doctor
+~~~
+
+打开新对话，选择提供方后发送 `/backend`。预期看到版本、实际后端、路由模式和 MCP 状态。若要验证模型回复，再发一条不含项目内容的短消息。
+
+## 项目文档
+
+| 你要解决的问题 | 入口 |
+|---|---|
+| 项目范围、名称、上游关系 | [PROJECT](docs/PROJECT.md) |
+| 能力边界、协议行为与验收 | [SPEC](docs/SPEC.md) |
+| 请求流、模块职责与存储 | [ARCHITECTURE](docs/ARCHITECTURE.md) |
+| 为什么采用当前设计 | [设计决策](docs/design-decisions.md) |
+| 常见故障与恢复 | [PITFALLS](docs/PITFALLS.md) |
+| 下一版本的优先级与完成条件 | [ROADMAP](docs/ROADMAP.md) |
+| 接手项目、验证与交付 | [HANDOFF](docs/HANDOFF.md) · [AGENTS](AGENTS.md) · [变更记录](CHANGELOG.md) |
 
 ## 日常使用
 

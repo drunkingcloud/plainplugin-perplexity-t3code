@@ -1,0 +1,41 @@
+# 维护交接
+
+运行基线为 v2.0.0（2f6ea4b）。本次仓库整理不改变运行版本。后续接手先看 [项目说明](PROJECT.md)、[最新变更](../CHANGELOG.md) 和 [维护约束](../AGENTS.md)，再核实机器状态。
+
+## 开始一次维护
+
+~~~powershell
+git status -sb
+git log -3 --oneline
+git remote -v
+git tag --points-at HEAD
+node --version
+npm.cmd test
+npm.cmd run doctor
+~~~
+
+全新检出可以先跑离线测试。doctor 需要已有本机配置，未安装不等于单测失败。若本机存在未提交改动，先辨认来源，禁止清空工作区。不要从旧聊天复制设备 ID、用户名或绝对路径。
+
+## 仓库与上游
+
+origin 是私有主仓库。新克隆不会继承原电脑的 upstream 远端；只有确认该名称不存在时才执行：
+
+~~~powershell
+git remote add upstream https://github.com/IchenDEV/perplexity-computer-acp.git
+git remote set-url --push upstream DISABLED
+git rev-parse HEAD:vendor/ichen
+git rev-parse 'ichen-v0.1.0^{tree}'
+npm.cmd run upstream
+~~~
+
+当前锁定版本下两个树哈希应相同。若标签缺失，先核对 origin 并抓取相应标签。上游升级按 [AGENTS](../AGENTS.md) 在单独分支操作，不直接改 vendor。
+
+## 提交前与交付后
+
+1. 从 [路线图](ROADMAP.md) 选择一个可验证问题，先写失败测试，确认修复后通过。改协议同步 SPEC，改设计追加决策记录。
+2. 检查 git diff --check、git diff --stat 和待提交文件。只加入必要文件，不提交运行副本、配置、登录信息、日志或聊天。旧提交含作者邮箱，转公开前单独审查，不随意改写历史。
+3. 实机测试会使用账号用量，只在授权范围内使用隔离项目。test/live.cjs 会创建临时文件并验证重启恢复；不要在用户已有会话中注入测试。
+4. 发布运行版本前，确认无活跃任务，按 README 部署并验证版本、模型、回复、恢复、其他提供方未变化。若失败，按 [排障手册](PITFALLS.md) 回滚。
+5. 使用干净提交运行 npm.cmd run release。检查 ZIP 含文档、测试和上游许可证；本地打包不等于发布到 GitHub。仅在获授权时推送到 origin，禁止强推和移动已有版本标签。
+
+下一项建议：优先完成真实桌面授权和 Diff 验收。交接时标明已验证范围、未验证项和复现条件，不能把模拟服务结果写成真实界面结果。

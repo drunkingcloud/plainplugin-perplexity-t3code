@@ -27,6 +27,7 @@ git(
   "README.md",
   "AGENTS.md",
   "CHANGELOG.md",
+  "docs/*.md",
   "doctor.cjs",
   "install.cjs",
   "upstream.cjs",

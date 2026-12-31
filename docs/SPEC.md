@@ -1,0 +1,23 @@
+# v2.0 行为规格
+
+适用于本仓库运行时，不代表官方 CLI 对所有版本的承诺。外部接口参考 [T3 ACP 提供方](https://raw.githubusercontent.com/pingdotgg/t3code/main/docs/user/providers-acp.md) 与 [Computer Exec 事件](https://github.com/perplexityai/perplexity/blob/main/docs/automation/headless-exec.md)。
+
+## 会话契约
+
+| 编号 | 输入 | 必须满足的行为 |
+|---|---|---|
+| S01 | initialize | 标准输出只写 JSON-RPC。当前桥接返回协议版本 1，不宣称完整 ACP v2 |
+| S02 | session/new | auto 优先原生；仅新建阶段本地请求超时可以转 Exec。认证拒绝、恢复失败和已发出的提示不重放 |
+| S03 | session/list、load、resume | 列表限定 cwd；未指定目录返回空列表。恢复校验工作区，Exec 使用本地映射，失败不得伪造新会话 |
+| S04 | session/set_model、set_config_option | 按会话目录提供模型和推理选项。effort 与 reasoning_effort 兼容；已绑定远端任务的 Exec 不接受变更模型或强度 |
+| S05 | session/fork | 仅显式 exec 模式声明能力。已保存的 Exec 父会话可创建新本地 ID，首次提示使用 --fork；不得复用父任务作为子任务 |
+| S06 | session/prompt | 文本、受支持图片、嵌入资源和项目内文件链接。每轮最多 10 个附件、合计 20 MiB。附件与斜杠命令需分开发送 |
+| S07 | session/cancel、close | 取消只作用于目标会话。Exec 等待确切远端 ID，不使用 last。关闭本地会话不等于删除云端历史 |
+| S08 | 授权与模式 | 原生只接收当前会话有效选项；Plan 拦截变更类授权请求。Exec 不支持 Plan，交互时停止并指引用户处理 |
+| S09 | mcpServers | 空列表可用；仅含内置 t3-code 时剥离配置；其他非空列表拒绝，不启动服务器或转发凭据 |
+
+## 验收方法
+
+- 路由、MCP 与安装行为见 [router.test.cjs](../test/router.test.cjs)。权限与工具事件见 [native.test.cjs](../test/native.test.cjs)，使用模拟服务。
+- 附件与技能见 [content.test.cjs](../test/content.test.cjs)。持久化与历史过滤见 [history.test.cjs](../test/history.test.cjs)。事件、取消与用量见 [adapter.test.cjs](../test/adapter.test.cjs)。
+- 真实验收须用新对话确认模型、强度、短回复和重启后的上下文。模拟事件、缓存 ready、初始化成功均不能替代真实验收。未覆盖的桌面行为见 [路线图](ROADMAP.md)。
