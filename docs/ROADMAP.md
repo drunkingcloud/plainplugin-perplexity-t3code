@@ -1,5 +1,7 @@
 # 路线图
 
+[第十一阶段](PHASE-11-CATALOG.md)：隔离实例 Codex 能力与权限映射已核验。
+
 [第十阶段](PHASE-10-DRIVE.md)：真实 Computer 已通过受限意图触发固定子端两轮运行，下一关为受限 Codex 验收。
 
 [第八阶段联合验收](PHASE-8-AUDIT.md)已核对真实 Computer 读取固定子端返工结果。[第九阶段意图检查](PHASE-9-DECISION.md)通过模拟决策验收。真实模型触发及跨提供方计费调用需单独授权，禁止以模型文本替代宿主授权。

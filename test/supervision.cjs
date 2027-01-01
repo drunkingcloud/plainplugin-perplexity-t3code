@@ -42,8 +42,8 @@ async function worker(root,p,signal){
   }
   throw Error("release-timeout");
 }
-async function supervise(root,message,names,signal,parent,respond=simulated){
-  async function call(name,args){
+function channel(message,names,signal){
+  return async function call(name,args){
     signal.throwIfAborted();
     const action={name,arguments:args};
     if(!names.includes(name)){
@@ -57,6 +57,9 @@ async function supervise(root,message,names,signal,parent,respond=simulated){
     if(data.content?.[0]?.text)data=JSON.parse(data.content[0].text);
     return data;
   }
+}
+async function supervise(root,message,names,signal,parent,respond=simulated){
+  const call=channel(message,names,signal);
   const [id,revId]=JSON.parse(fs.readFileSync(path.join(root,"intents"),"utf8"));
   const intent=await decide({id,parent,operation:"delegate",target:"workerLab",payload:brief({
     goal:"lab-first",accept:"Return a fresh proof",required:[],evidence:[]},root)},respond,signal);
@@ -108,4 +111,4 @@ async function supervise(root,message,names,signal,parent,respond=simulated){
   return {running:true,completed:true,verified:true,sends,revisions,sameThread:true,delivery,
     briefPoints:[...change.payload].length};
 }
-module.exports={state,finish,worker,supervise,revision};
+module.exports={state,finish,worker,supervise,revision,channel};

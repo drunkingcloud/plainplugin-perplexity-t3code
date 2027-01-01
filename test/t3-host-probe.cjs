@@ -12,7 +12,8 @@ async function readHost(peer, servers, inspect, fixture) {
   if (servers.length !== 1 || s?.type !== "acp" || s.name !== "t3-code" ||
       s.serverId !== "t3-code" || Object.keys(s).some(k => !["type","name","serverId"].includes(k)))
     throw Error("unsupported-registration");
-  const call = (m,p) => peer.request(m,p,8000);
+  const call = (m,p) => peer.request(m,p,
+    p?.params?.arguments?.refresh===true || p?.params?.arguments?.arguments?.refresh===true ? 40000 : 8000);
   const { connectionId } = await call("mcp/connect", {serverId:s.serverId});
   if (!connectionId || typeof connectionId !== "string") throw Error("no-connection");
   const message = (method,params) => call("mcp/message",{connectionId,method,params});
@@ -77,6 +78,8 @@ function agent(root, role) {
     try {
       const read=inspect=>readHost(peer,servers,inspect);
       if(role==="worker")text=await require("./supervision.cjs").worker(root,p,abort.signal);
+      else if(role==="catalog")text=JSON.stringify(await readHost(peer,servers,null,
+        (message,names)=>require("./codex-lab.cjs").probe(message,names,abort.signal,fs.existsSync(path.join(root,"reviewed")))));
       else if(role==="parent")text=JSON.stringify(await readHost(peer,servers,null,
         (message,names,parent)=>require("./supervision.cjs").supervise(root,message,names,abort.signal,parent,
           fs.existsSync(path.join(root,"drive"))?require("./drive.cjs").remote(root,parent,abort.signal):undefined)));
@@ -95,7 +98,8 @@ async function lab(mode) {
   const audit=mode==="--audit" || mode==="--audit-live";
   const driving=["--drive","--drive-live"].includes(mode);
   const supervision=mode==="--supervise" || audit || driving;
-  const joined=!supervision && mode!=="--lab";
+  const catalog=mode==="--catalog";
+  const joined=!supervision && !catalog && mode!=="--lab";
   const base = path.join(process.env.LOCALAPPDATA,"Programs","t3code");
   const exe = path.join(base,"T3 Code (Nightly).exe");
   const bin = path.join(base,"resources","server.asar","apps","server","dist","bin.mjs");
@@ -107,7 +111,11 @@ async function lab(mode) {
   const provider="readLab";
   const instance=role=>({driver:"acpRegistry",displayName:"Lab "+role,
     enabled:true,config:{source:"local",commandPath:process.execPath,commandArgs:[__filename,"--agent",root,role]}});
-  const config={providerInstances:{[provider]:instance(supervision?"parent":joined?"joined":"read")}};
+  const config={providerInstances:{[provider]:instance(catalog?"catalog":supervision?"parent":joined?"joined":"read")}};
+  if(catalog){
+    config.providerInstances.codex={driver:"codex",enabled:true};
+    if(require("./codex-lab.cjs").reviewed(exe,bin,cwd))fs.writeFileSync(path.join(root,"reviewed"),"ok",{flag:"wx"});
+  }
   const ids=[randomUUID(),randomUUID()];
   if(driving)fs.writeFileSync(path.join(root,"drive"),"fixed",{flag:"wx"});
   if(supervision){
@@ -154,7 +162,7 @@ async function lab(mode) {
     const response=JSON.parse(stdout);
     const {proof,...stats}=JSON.parse(response.reply);
     console.log("Lab",stats,"title matched",proof===title);
-    if(proof!==title || !stats.closed || (joined && stats.reads!==2) || (supervision && !stats.verified))process.exitCode=2;
+    if(proof!==title || !stats.closed || (catalog && !stats.allowed) || (joined && stats.reads!==2) || (supervision && !stats.verified))process.exitCode=2;
     else if(audit){
       const second=fs.readFileSync(path.join(root,"second"),"utf8");
       child.kill();
@@ -178,7 +186,7 @@ async function lab(mode) {
 }
 if(require.main===module){
   if(process.argv[2]==="--agent")agent(process.argv[3],process.argv[4]);
-  else if(["--lab","--joined","--computer-live","--supervise","--audit","--audit-live","--drive","--drive-live"].includes(process.argv[2]))lab(process.argv[2]).catch(e=>{
+  else if(["--lab","--joined","--computer-live","--supervise","--audit","--audit-live","--drive","--drive-live","--catalog"].includes(process.argv[2]))lab(process.argv[2]).catch(e=>{
     console.error("lab failed",e.code??e.name,
       /^([a-z-]+|agent: [a-z0-9-]+)$/.test(e.message)?e.message:"unconfirmed");
     process.exitCode=1;
