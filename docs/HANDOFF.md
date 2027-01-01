@@ -1,5 +1,7 @@
 # 维护交接
 
+新增[单独选装的只读预览](T3-READ-PREVIEW.md)。不替换稳定提供方，不把测试委派代码纳入运行时。
+
 最新结论见[阶段十二](PHASE-12-CODEX.md)。70 项离线通过。隔离实验已由真实 Computer 驱动真实 Codex 首轮与返工；没有验证其他提供方或部署产品功能。本次授权已用完，禁止自动运行任何 -live 命令。下一步是生产化评审，不是重复付费试验。
 
 研究分支最新复现：[联合验收](PHASE-8-AUDIT.md)。先 npm.cmd test，再 node test/t3-host-probe.cjs --audit。--audit-live 与 --computer-live 均使用真实账号，不得自动重跑。阶段四至七记录见 [路线图](ROADMAP.md)。研究代码不在部署清单内。

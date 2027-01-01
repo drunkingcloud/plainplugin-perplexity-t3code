@@ -10,6 +10,7 @@ const files = [
   "native.cjs",
   "prompt-budget.cjs",
   "router.cjs",
+  "t3-preview.cjs",
   "exec.cjs",
   "turn.cjs",
   "events.cjs",
@@ -17,8 +18,10 @@ const files = [
   "store.cjs",
 ];
 
-function deploy(home, rollback = false) {
-  const dir = path.join(home, "tools", "perplexity-computer");
+function deploy(home, rollback = false, preview = false) {
+  const key=preview?"perplexityComputerT3Preview":"perplexityComputer";
+  const dir = path.join(home, "tools", preview?"perplexity-computer-t3-preview":"perplexity-computer");
+  const flags=preview?["--backend=native","--t3-read-preview"]:[];
   const settings = path.join(home, "userdata", "settings.json");
   assert(fs.existsSync(path.dirname(settings)), "Start T3 Code first");
   const exists = fs.existsSync(settings);
@@ -32,12 +35,12 @@ function deploy(home, rollback = false) {
       typeof cfg.providerInstances === "object" &&
       !Array.isArray(cfg.providerInstances),
   );
-  const fresh = !Object.hasOwn(cfg.providerInstances, "perplexityComputer");
+  const fresh = !Object.hasOwn(cfg.providerInstances, key);
   if (fresh) {
     assert(!rollback, "No Perplexity Computer installation");
-    cfg.providerInstances.perplexityComputer = {
+    cfg.providerInstances[key] = {
       driver: "acpRegistry",
-      displayName: "Perplexity Computer",
+      displayName: preview?"Perplexity Computer (T3 Read Preview)":"Perplexity Computer",
       enabled: true,
       config: {
         source: "local",
@@ -46,8 +49,7 @@ function deploy(home, rollback = false) {
       },
     };
   }
-  const { perplexityComputer: primary, perplexityEnhanced: extra } =
-    cfg.providerInstances;
+  const primary=cfg.providerInstances[key], extra=cfg.providerInstances.perplexityEnhanced;
   assert(
     primary?.driver === "acpRegistry" && primary.config.source === "local",
     "Expected local perplexityComputer",
@@ -64,7 +66,7 @@ function deploy(home, rollback = false) {
     fs.accessSync(file);
   }
   if (!fresh) {
-    assert(args.length === 1, "Unexpected provider arguments");
+    assert.deepEqual(args.slice(1),flags,"Unexpected provider arguments");
     validate(current);
   }
   const release =
@@ -77,7 +79,7 @@ function deploy(home, rollback = false) {
   const target = path.join(dir, release);
   const previous = "previous.json";
   const isExtra =
-    extra?.driver === "acpRegistry" &&
+    !preview && extra?.driver === "acpRegistry" &&
     extra.config.source === "local" &&
     path.basename(extra.config.commandArgs?.[0] || "") ===
       "perplexity-computer-acp.mjs";
@@ -86,7 +88,7 @@ function deploy(home, rollback = false) {
       fs.readFileSync(path.join(path.dirname(current), previous), "utf8"),
     );
     if (rollback === "uninstall" || saved.entry === null) {
-      delete cfg.providerInstances.perplexityComputer;
+      delete cfg.providerInstances[key];
       if (
         saved.hadProviders === false &&
         !Object.keys(cfg.providerInstances).length
@@ -94,7 +96,7 @@ function deploy(home, rollback = false) {
         delete cfg.providerInstances;
     } else {
       validate(saved.entry);
-      primary.config.commandArgs = [saved.entry];
+      primary.config.commandArgs = [saved.entry,...flags];
     }
     if (
       isExtra &&
@@ -120,7 +122,7 @@ function deploy(home, rollback = false) {
       extra.enabled = false;
     }
     fs.writeFileSync(path.join(target, previous), JSON.stringify(saved));
-    primary.config.commandArgs = [path.join(target, "bridge.cjs")];
+    primary.config.commandArgs = [path.join(target, "bridge.cjs"),...flags];
     validate(primary.config.commandArgs[0]);
   }
   const backup = settings + ".before-" + release + ".bak",
@@ -139,7 +141,7 @@ function deploy(home, rollback = false) {
   fs.renameSync(tmp, settings);
   assert.deepEqual(JSON.parse(fs.readFileSync(settings, "utf8")), cfg);
   return (
-    cfg.providerInstances?.perplexityComputer?.config.commandArgs[0] ?? null
+    cfg.providerInstances?.[key]?.config.commandArgs[0] ?? null
   );
 }
 if (require.main === module)
@@ -149,6 +151,7 @@ if (require.main === module)
       process.argv.includes("--uninstall")
         ? "uninstall"
         : process.argv.includes("--rollback"),
+      process.argv.includes("--preview"),
     ) ?? "Provider removed; backups retained",
   );
 module.exports = { deploy, files };

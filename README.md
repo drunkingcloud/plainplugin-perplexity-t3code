@@ -9,6 +9,10 @@
 
 面向 Windows 的 T3 Code 智能体提供方，通过 ACP（Agent Client Protocol）连接已登录的 Perplexity Computer。当前公开版本 **v2.0.0**，在 T3 中选择 **Perplexity Computer**。不需要单独的 API Key，真实任务会使用账号的 Computer 用量。
 
+## T3 内置工具只读预览（本地选装）
+
+[使用和移除说明](docs/T3-READ-PREVIEW.md)。此预览有独立提供方，不替换稳定版，不开放模型委派。
+
 ## 首次使用
 
 先安装 Node.js 22.13+ 和官方 Perplexity CLI，完成登录、连接设备，并启动过一次 T3 Code。可从 [Releases](https://github.com/drunkingcloud/plainplugin-perplexity-t3code/releases/latest) 下载附带的 perplexity-t3code 版本 ZIP，解压后在含 package.json 的目录从 npm.cmd test 开始执行。也可以安装 Git 并在 PowerShell 中克隆源码：

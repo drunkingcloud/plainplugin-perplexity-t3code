@@ -1,5 +1,7 @@
 # 系统架构
 
+只读预览由 router.cjs 拦截 /t3-status，t3-preview.cjs 使用 T3 侧 ACP peer；native.cjs 仍收到空 MCP 列表。独立提供方拥有单独安装目录和实例 ID。
+
 研究链路（不部署）：[阶段十二](PHASE-12-CODEX.md)通过 drive.cjs 让外层独立 Computer 会话返回受限动作；T3 内的测试提供方使用 codex-lab.cjs 校验目录与模式，由 codex-flow.cjs 调用受限编排操作。模型不掌握 T3 连接或通用工具参数。测试宿主依赖同用户可信假设。
 
 测试分支：supervision.cjs 固定编排顺序。brief.cjs 组装受限任务说明；decision.cjs 核对模拟意图；ledger.cjs 在发送前独占登记，持久化最小回执。joined-lab.cjs 的 audit 在隔离 T3 停止后转交已验证的合成结果。参见[阶段九](PHASE-9-DECISION.md)。

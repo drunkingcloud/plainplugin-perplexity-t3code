@@ -12,7 +12,9 @@ async function check() {
   const cfg = JSON.parse(
     fs.readFileSync(path.join(t3, "userdata", "settings.json"), "utf8"),
   );
-  const primary = cfg.providerInstances?.perplexityComputer;
+  const preview=process.argv.includes("--preview");
+  const key=preview?"perplexityComputerT3Preview":"perplexityComputer";
+  const primary = cfg.providerInstances?.[key];
   if (!primary) {
     console.log("未安装 Perplexity Computer。请运行 npm.cmd run deploy");
     process.exitCode = 1;
@@ -24,7 +26,7 @@ async function check() {
   try {
     cached = JSON.parse(
       fs.readFileSync(
-        path.join(t3, "caches", "perplexityComputer.json"),
+        path.join(t3, "caches", key+".json"),
         "utf8",
       ),
     );

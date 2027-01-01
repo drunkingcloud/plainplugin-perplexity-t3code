@@ -102,7 +102,8 @@ async function lab(mode) {
   const driving=["--drive","--drive-live"].includes(mode) || codex;
   const supervision=mode==="--supervise" || audit || driving;
   const catalog=mode==="--catalog";
-  const joined=!supervision && !catalog && mode!=="--lab";
+  const preview=mode==="--preview";
+  const joined=!supervision && !catalog && !preview && mode!=="--lab";
   const base = path.join(process.env.LOCALAPPDATA,"Programs","t3code");
   const exe = path.join(base,"T3 Code (Nightly).exe");
   const bin = path.join(base,"resources","server.asar","apps","server","dist","bin.mjs");
@@ -115,6 +116,8 @@ async function lab(mode) {
   const instance=role=>({driver:"acpRegistry",displayName:"Lab "+role,
     enabled:true,config:{source:"local",commandPath:process.execPath,commandArgs:[__filename,"--agent",root,role]}});
   const config={providerInstances:{[provider]:instance(codex?"codex-parent":catalog?"catalog":supervision?"parent":joined?"joined":"read")}};
+  if(preview)config.providerInstances[provider].config.commandArgs=[
+    require.resolve("../bridge.cjs"),"--backend=native","--t3-read-preview"];
   if(catalog || codex){
     config.providerInstances.codex={driver:"codex",enabled:true};
     if(require("./codex-lab.cjs").reviewed(exe,bin,cwd))fs.writeFileSync(path.join(root,"reviewed"),"ok",{flag:"wx"});
@@ -148,7 +151,7 @@ async function lab(mode) {
     const title="fixture-"+randomUUID();
     const command=(...args)=>promisify(execFile)(exe,[bin,...args],{...options,timeout:driving?340000:joined?190000:60000});
     pending=command("thread","start","--base-dir",home,cwd,
-      supervision?"Run the isolated two-stage synthetic test.":"Read synthetic status only.","--local","--provider",provider,"--model",model,
+      preview?"/t3-status":supervision?"Run the isolated two-stage synthetic test.":"Read synthetic status only.","--local","--provider",provider,"--model",model,
       "--title",title,"--wait","--json");
     if(joined || driving) {
       const lookup=async id=>JSON.parse((await command("thread","show","--base-dir",home,id,"--messages","0","--json")).stdout).thread;
@@ -163,6 +166,13 @@ async function lab(mode) {
     }
     const {stdout}=await pending;
     const response=JSON.parse(stdout);
+    if(preview){
+      const verified=typeof response.reply==="string" && response.reply.startsWith("T3 当前项目线程状态（") &&
+        /running=1/.test(response.reply);
+      console.log("preview",{verified});
+      if(!verified)process.exitCode=2;
+      return;
+    }
     const {proof,...stats}=JSON.parse(response.reply);
     console.log("Lab",stats,"title matched",proof===title);
     if(proof!==title || !stats.closed || (catalog && !stats.allowed) || (joined && stats.reads!==2) || (supervision && !stats.verified))process.exitCode=2;
@@ -191,7 +201,7 @@ async function lab(mode) {
 }
 if(require.main===module){
   if(process.argv[2]==="--agent")agent(process.argv[3],process.argv[4]);
-  else if(["--lab","--joined","--computer-live","--supervise","--audit","--audit-live","--drive","--drive-live","--catalog","--codex-live"].includes(process.argv[2]))lab(process.argv[2]).catch(e=>{
+  else if(["--lab","--joined","--computer-live","--supervise","--audit","--audit-live","--drive","--drive-live","--catalog","--codex-live","--preview"].includes(process.argv[2]))lab(process.argv[2]).catch(e=>{
     console.error("lab failed",e.code??e.name,
       /^([a-z-]+|agent: [a-z0-9-]+)$/.test(e.message)?e.message:"unconfirmed");
     process.exitCode=1;

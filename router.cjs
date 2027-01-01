@@ -1,6 +1,7 @@
 const { JsonRpcError } = require("./vendor/ichen/src/jsonrpc.mjs");
 const { version } = require("./package.json");
 const { canonical, uuid } = require("./store.cjs");
+const t3 = require("./t3-preview.cjs");
 const methods = [
   "initialize",
   "session/new",
@@ -16,11 +17,12 @@ const methods = [
   "session/cancel",
 ];
 
-function router({ client, exec, native, mode, breaker, timeout = 10500 }) {
+function router({ client, exec, native, mode, breaker, timeout = 10500, preview = false }) {
   if (!["auto", "exec", "native"].includes(mode))
     throw Error("Expected auto, exec or native");
   const sessions = new Map(),
     opening = new Set();
+  let previewClaimed=false, grant, inRead;
   const notify = (method, p) => client.notify(method, p);
   let init = {},
     closed = false;
@@ -76,10 +78,12 @@ function router({ client, exec, native, mode, breaker, timeout = 10500 }) {
     return result;
   }
   async function dispatch(method, p = {}) {
+    const servers=p.mcpServers;
+    const trusted=preview && mode==="native" && Array.isArray(servers) && t3.exact(servers);
     if (
       Array.isArray(p.mcpServers) &&
       p.mcpServers.length &&
-      p.mcpServers.every((s) => s?.name === "t3-code")
+      (trusted || (!preview && p.mcpServers.every((s) => s?.name === "t3-code")))
     )
       p = { ...p, mcpServers: [] };
     if (
@@ -110,6 +114,7 @@ function router({ client, exec, native, mode, breaker, timeout = 10500 }) {
           version,
         },
         agentCapabilities: {
+          ...(preview && mode==="native" ? {mcpCapabilities:{acp:true}} : {}),
           loadSession: true,
           sessionCapabilities: {
             list: {},
@@ -168,11 +173,33 @@ function router({ client, exec, native, mode, breaker, timeout = 10500 }) {
       method === "session/new" ||
       method === "session/resume" ||
       method === "session/load"
-    )
-      return open(method, p);
+    ){
+      const eligible=trusted && method==="session/new";
+      if(eligible){
+        if(previewClaimed)throw new JsonRpcError(-32602,"预览只支持每个 ACP 进程的一个新会话。");
+        previewClaimed=true;
+      }
+      const out=await open(method,p);
+      if(eligible)grant=out.sessionId;
+      return out;
+    }
     if (!sessions.has(p.sessionId))
       throw new JsonRpcError(-32602, "Unknown session; no message sent");
     const instance = sessions.get(p.sessionId);
+    if(p.sessionId===grant && ["session/cancel","session/close"].includes(method))inRead?.abort();
+    if(method==="session/prompt" && p.prompt?.some(b=>b.type==="text" && /^\s*\/t3-status(?:\s|$)/i.test(b.text))){
+      if(p.prompt.length!==1 || p.prompt[0].text.trim()!=="/t3-status")
+        throw new JsonRpcError(-32602,"/t3-status 不接受参数或附件。");
+      if(!grant || p.sessionId!==grant || !instance || inRead)
+        throw new JsonRpcError(-32602,"T3 只读预览不可用或查询进行中。");
+      const controller=inRead=new AbortController();
+      try{
+        const text=await t3.status(client,controller.signal);
+        notify("session/update",{sessionId:p.sessionId,update:{sessionUpdate:"agent_message_chunk",content:{type:"text",text}}});
+        return {stopReason:"end_turn"};
+      }catch{throw new JsonRpcError(-32603,"T3 只读查询未确认，未转发给模型，也未重试。");}
+      finally{inRead=undefined;}
+    }
     if (
       method === "session/set_mode" ||
       (method === "session/set_config_option" && p.configId === "mode")
@@ -236,7 +263,7 @@ function router({ client, exec, native, mode, breaker, timeout = 10500 }) {
               (instance ? "native" : "exec") +
               " | " +
               mode +
-              " | MCP: off",
+              (grant && p.sessionId===grant ? " | MCP: T3 read-only preview (/t3-status)" : " | MCP: off"),
           },
         },
       });
@@ -259,6 +286,7 @@ function router({ client, exec, native, mode, breaker, timeout = 10500 }) {
   async function shutdown() {
     if (closed) return;
     closed = true;
+    inRead?.abort();
     exec.shutdown();
     const pending = [...opening, ...sessions.values()].filter(Boolean);
     sessions.clear();
