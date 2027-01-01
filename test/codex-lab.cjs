@@ -25,4 +25,4 @@ async function probe(message,names,signal,pinned=false){
   const call=channel(message,names,signal);
   return catalog(await call("orchestrator_capabilities",{search:model,refresh:true}),pinned);
 }
-module.exports={catalog,probe,reviewed};
+module.exports={catalog,probe,reviewed,model,runtimeMode};

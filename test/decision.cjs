@@ -1,9 +1,10 @@
 // Only called for an already selected, host-owned fixture action.
 const {uuid}=require("../store.cjs");
-async function decide(ticket,respond,signal,now=()=>performance.now()){
+async function decide(ticket,respond,signal,now=()=>performance.now(),provider="workerLab"){
   const {id,parent,operation,target,payload}=ticket;
   if(!uuid(id) || ![parent,target,payload].every(v=>typeof v==="string" && v.trim()) ||
-    !["delegate","revise"].includes(operation) || (operation==="delegate" && target!=="workerLab"))
+    !["workerLab","codex"].includes(provider) || !["delegate","revise"].includes(operation) ||
+    (operation==="delegate" && target!==provider))
     throw Error("invalid-grant");
   const fixed=Object.freeze({id,parent,operation,target,payload});
   const expires=now()+90000;

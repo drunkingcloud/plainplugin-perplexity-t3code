@@ -78,6 +78,8 @@ function agent(root, role) {
     try {
       const read=inspect=>readHost(peer,servers,inspect);
       if(role==="worker")text=await require("./supervision.cjs").worker(root,p,abort.signal);
+      else if(role==="codex-parent")text=JSON.stringify(await readHost(peer,servers,null,
+        (message,names,parent)=>require("./codex-flow.cjs").run(root,message,names,abort.signal,parent)));
       else if(role==="catalog")text=JSON.stringify(await readHost(peer,servers,null,
         (message,names)=>require("./codex-lab.cjs").probe(message,names,abort.signal,fs.existsSync(path.join(root,"reviewed")))));
       else if(role==="parent")text=JSON.stringify(await readHost(peer,servers,null,
@@ -87,7 +89,7 @@ function agent(root, role) {
     }
     catch(e){text=JSON.stringify({failure:typeof e.code==="number"?e.code:
       (/^[a-z-]+$/.test(e.message)?e.message:"unconfirmed")});}
-    if(role==="parent")fs.writeFileSync(path.join(root,"parent-result"),text,{flag:"wx"});
+    if(role==="parent" || role==="codex-parent")fs.writeFileSync(path.join(root,"parent-result"),text,{flag:"wx"});
     peer.notify("session/update",{sessionId,update:{sessionUpdate:"agent_message_chunk",
       content:{type:"text",text}}});
     return {stopReason:"end_turn"};
@@ -96,7 +98,8 @@ function agent(root, role) {
 }
 async function lab(mode) {
   const audit=mode==="--audit" || mode==="--audit-live";
-  const driving=["--drive","--drive-live"].includes(mode);
+  const codex=mode==="--codex-live";
+  const driving=["--drive","--drive-live"].includes(mode) || codex;
   const supervision=mode==="--supervise" || audit || driving;
   const catalog=mode==="--catalog";
   const joined=!supervision && !catalog && mode!=="--lab";
@@ -111,15 +114,15 @@ async function lab(mode) {
   const provider="readLab";
   const instance=role=>({driver:"acpRegistry",displayName:"Lab "+role,
     enabled:true,config:{source:"local",commandPath:process.execPath,commandArgs:[__filename,"--agent",root,role]}});
-  const config={providerInstances:{[provider]:instance(catalog?"catalog":supervision?"parent":joined?"joined":"read")}};
-  if(catalog){
+  const config={providerInstances:{[provider]:instance(codex?"codex-parent":catalog?"catalog":supervision?"parent":joined?"joined":"read")}};
+  if(catalog || codex){
     config.providerInstances.codex={driver:"codex",enabled:true};
     if(require("./codex-lab.cjs").reviewed(exe,bin,cwd))fs.writeFileSync(path.join(root,"reviewed"),"ok",{flag:"wx"});
   }
   const ids=[randomUUID(),randomUUID()];
-  if(driving)fs.writeFileSync(path.join(root,"drive"),"fixed",{flag:"wx"});
+  if(driving)fs.writeFileSync(path.join(root,"drive"),codex?"codex":"fixed",{flag:"wx"});
   if(supervision){
-    config.providerInstances.workerLab=instance("worker");
+    if(!codex)config.providerInstances.workerLab=instance("worker");
     fs.writeFileSync(path.join(root,"intents"),JSON.stringify(ids),{flag:"wx"});
   }
   fs.writeFileSync(path.join(home,"userdata","settings.json"),JSON.stringify(config),{flag:"wx"});
@@ -149,7 +152,7 @@ async function lab(mode) {
       "--title",title,"--wait","--json");
     if(joined || driving) {
       const lookup=async id=>JSON.parse((await command("thread","show","--base-dir",home,id,"--messages","0","--json")).stdout).thread;
-      const trial=driving?require("./drive.cjs").drive({root,title,lookup,signal:stop.signal,ids,live:mode==="--drive-live"}):
+      const trial=driving?require("./drive.cjs").drive({root,title,lookup,signal:stop.signal,ids,codex,live:codex || mode==="--drive-live"}):
         require("./joined-lab.cjs").exercise({root,title,mode,lookup,signal:stop.signal});
       const result=await Promise.race([trial,pending.then(({stdout})=>{
         const x=JSON.parse(JSON.parse(stdout).reply);
@@ -173,7 +176,9 @@ async function lab(mode) {
     stop.abort();
     if(supervision){
       const file=path.join(root,"parent-result");
-      console.log("fixture",{worker:fs.existsSync(path.join(root,"first")),
+      console.log("fixture",{...(codex?{draftVerified:fs.existsSync(path.join(root,"draft-verified")),
+        pendingCount:fs.readdirSync(root).filter(x=>x.endsWith(".pending")).length,
+        receiptCount:fs.readdirSync(root).filter(x=>x.endsWith(".receipt")).length}:{worker:fs.existsSync(path.join(root,"first"))}),
         receipt:fs.readdirSync(root).some(x=>x.endsWith(".receipt")),
         failure:fs.existsSync(file)?JSON.parse(fs.readFileSync(file)).failure:"no-result"});
     }
@@ -186,7 +191,7 @@ async function lab(mode) {
 }
 if(require.main===module){
   if(process.argv[2]==="--agent")agent(process.argv[3],process.argv[4]);
-  else if(["--lab","--joined","--computer-live","--supervise","--audit","--audit-live","--drive","--drive-live","--catalog"].includes(process.argv[2]))lab(process.argv[2]).catch(e=>{
+  else if(["--lab","--joined","--computer-live","--supervise","--audit","--audit-live","--drive","--drive-live","--catalog","--codex-live"].includes(process.argv[2]))lab(process.argv[2]).catch(e=>{
     console.error("lab failed",e.code??e.name,
       /^([a-z-]+|agent: [a-z0-9-]+)$/.test(e.message)?e.message:"unconfirmed");
     process.exitCode=1;

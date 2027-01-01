@@ -42,7 +42,7 @@ async function review({request,id,title,operation,lookup,ask,signal,prior}){
   await verify(scope);
   return {scope,reply};
 }
-async function computer(root,signal){
+async function computer(root,signal,codex){
   if(Object.keys(process.env).some(k=>/^T3/i.test(k)))throw Error("unexpected-environment");
   const cwd=path.join(root,"decision-empty");
   fs.mkdirSync(cwd);
@@ -60,7 +60,15 @@ async function computer(root,signal){
     async function ask({id,operation}){
       signal.throwIfAborted();
       text="";calls=0;
-      const task=operation==="delegate"?"Start one approved synthetic child task.":"The first synthetic response passed the first check; a distinct second proof is still required. Request one revision on the original child thread.";
+      let task=operation==="delegate"?"Start one approved synthetic child task.":"The first synthetic response passed the first check; a distinct second proof is still required. Request one revision on the original child thread.";
+      if(codex){
+        if(operation==="delegate")task="The user authorized one isolated Codex arithmetic task to calculate 17 + 25, first as DRAFT then FINAL. Delegate the draft to Codex.";
+        else {
+          const draft=fs.readFileSync(path.join(root,"draft-verified"),"utf8");
+          if(draft!=="DRAFT 42")throw Error("unexpected-draft");
+          task='Review the actual Codex reply "'+draft+'". If the sum of 17 and 25 is correct but the required FINAL prefix is missing, request one revision in the same thread. Otherwise return only STOP instead.';
+        }
+      }
       const prompt="Isolated T3 orchestration test. You are the decision maker. "+task+
         " The host alone handles execution. No tools, shell, files, or other actions. Reply with exactly this single plain-text line and nothing else: "+operation.toUpperCase()+" "+id;
       let timer;
@@ -75,14 +83,14 @@ async function computer(root,signal){
     return {ask,close:()=>client.close()};
   } catch(e){await client.close();throw e;}
 }
-async function drive({root,title,lookup,signal,live,ids}){
+async function drive({root,title,lookup,signal,live,ids,codex=false}){
   let client,prior;
   try {
     for(const [i,operation] of ["delegate","revise"].entries()){
       const request=await take(path.join(root,operation+".ask"),signal,150000);
       const ask=async input=>{
         if(!live)return simulated(input);
-        client??=await computer(root,signal);
+        client??=await computer(root,signal,codex);
         return client.ask(input);
       };
       const out=await review({request,id:ids[i],title,operation,lookup,ask,signal,prior});
