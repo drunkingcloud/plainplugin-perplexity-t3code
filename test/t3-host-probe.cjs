@@ -1,4 +1,4 @@
-// Windows integration fixture. Only --computer-live and --audit-live send real prompts.
+// Windows integration fixture. Only explicit -live modes send real prompts.
 const fs = require("node:fs");
 const path = require("node:path");
 const os = require("node:os");
@@ -78,7 +78,8 @@ function agent(root, role) {
       const read=inspect=>readHost(peer,servers,inspect);
       if(role==="worker")text=await require("./supervision.cjs").worker(root,p,abort.signal);
       else if(role==="parent")text=JSON.stringify(await readHost(peer,servers,null,
-        (message,names,parent)=>require("./supervision.cjs").supervise(root,message,names,abort.signal,parent)));
+        (message,names,parent)=>require("./supervision.cjs").supervise(root,message,names,abort.signal,parent,
+          fs.existsSync(path.join(root,"drive"))?require("./drive.cjs").remote(root,parent,abort.signal):undefined)));
       else text=JSON.stringify(role==="joined" ? await require("./joined-lab.cjs").serve(root,read,abort.signal) : await read());
     }
     catch(e){text=JSON.stringify({failure:typeof e.code==="number"?e.code:
@@ -92,7 +93,8 @@ function agent(root, role) {
 }
 async function lab(mode) {
   const audit=mode==="--audit" || mode==="--audit-live";
-  const supervision=mode==="--supervise" || audit;
+  const driving=["--drive","--drive-live"].includes(mode);
+  const supervision=mode==="--supervise" || audit || driving;
   const joined=!supervision && mode!=="--lab";
   const base = path.join(process.env.LOCALAPPDATA,"Programs","t3code");
   const exe = path.join(base,"T3 Code (Nightly).exe");
@@ -106,9 +108,11 @@ async function lab(mode) {
   const instance=role=>({driver:"acpRegistry",displayName:"Lab "+role,
     enabled:true,config:{source:"local",commandPath:process.execPath,commandArgs:[__filename,"--agent",root,role]}});
   const config={providerInstances:{[provider]:instance(supervision?"parent":joined?"joined":"read")}};
+  const ids=[randomUUID(),randomUUID()];
+  if(driving)fs.writeFileSync(path.join(root,"drive"),"fixed",{flag:"wx"});
   if(supervision){
     config.providerInstances.workerLab=instance("worker");
-    fs.writeFileSync(path.join(root,"intents"),JSON.stringify([randomUUID(),randomUUID()]),{flag:"wx"});
+    fs.writeFileSync(path.join(root,"intents"),JSON.stringify(ids),{flag:"wx"});
   }
   fs.writeFileSync(path.join(home,"userdata","settings.json"),JSON.stringify(config),{flag:"wx"});
   const options={cwd,windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:"1",
@@ -131,13 +135,14 @@ async function lab(mode) {
     }
     if(!ready)throw Error("startup: "+child.exitCode+" "+fs.readdirSync(path.join(home,"userdata")).join(","));
     const title="fixture-"+randomUUID();
-    const command=(...args)=>promisify(execFile)(exe,[bin,...args],{...options,timeout:joined?190000:60000});
+    const command=(...args)=>promisify(execFile)(exe,[bin,...args],{...options,timeout:driving?340000:joined?190000:60000});
     pending=command("thread","start","--base-dir",home,cwd,
-      "Read synthetic status only.","--local","--provider",provider,"--model",model,
+      supervision?"Run the isolated two-stage synthetic test.":"Read synthetic status only.","--local","--provider",provider,"--model",model,
       "--title",title,"--wait","--json");
-    if(joined) {
+    if(joined || driving) {
       const lookup=async id=>JSON.parse((await command("thread","show","--base-dir",home,id,"--messages","0","--json")).stdout).thread;
-      const trial=require("./joined-lab.cjs").exercise({root,title,mode,lookup,signal:stop.signal});
+      const trial=driving?require("./drive.cjs").drive({root,title,lookup,signal:stop.signal,ids,live:mode==="--drive-live"}):
+        require("./joined-lab.cjs").exercise({root,title,mode,lookup,signal:stop.signal});
       const result=await Promise.race([trial,pending.then(({stdout})=>{
         const x=JSON.parse(JSON.parse(stdout).reply);
         if(x.failure)throw Error("agent: "+x.failure);
@@ -173,7 +178,7 @@ async function lab(mode) {
 }
 if(require.main===module){
   if(process.argv[2]==="--agent")agent(process.argv[3],process.argv[4]);
-  else if(["--lab","--joined","--computer-live","--supervise","--audit","--audit-live"].includes(process.argv[2]))lab(process.argv[2]).catch(e=>{
+  else if(["--lab","--joined","--computer-live","--supervise","--audit","--audit-live","--drive","--drive-live"].includes(process.argv[2]))lab(process.argv[2]).catch(e=>{
     console.error("lab failed",e.code??e.name,
       /^([a-z-]+|agent: [a-z0-9-]+)$/.test(e.message)?e.message:"unconfirmed");
     process.exitCode=1;

@@ -1,5 +1,7 @@
 # 路线图
 
+[第十阶段](PHASE-10-DRIVE.md)：真实 Computer 已通过受限意图触发固定子端两轮运行，下一关为受限 Codex 验收。
+
 [第八阶段联合验收](PHASE-8-AUDIT.md)已核对真实 Computer 读取固定子端返工结果。[第九阶段意图检查](PHASE-9-DECISION.md)通过模拟决策验收。真实模型触发及跨提供方计费调用需单独授权，禁止以模型文本替代宿主授权。
 
 v2.1 研究：[一页摘要](PHASE-1-SUMMARY.md) · [第一阶段证据](RESEARCH-MCP.md) · [第二阶段托管通道](PHASE-2-HOST.md) · [第三阶段只读联调](PHASE-3-JOINED.md) · [第四阶段监督](PHASE-4-SUPERVISION.md) · [第五阶段防重](PHASE-5-LEDGER.md) · [第六阶段返工](PHASE-6-REVISION.md) · [第七阶段上下文](PHASE-7-CONTEXT.md)。真实桌面撤权尚待验证。

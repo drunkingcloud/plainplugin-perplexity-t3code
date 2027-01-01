@@ -42,7 +42,7 @@ async function worker(root,p,signal){
   }
   throw Error("release-timeout");
 }
-async function supervise(root,message,names,signal,parent){
+async function supervise(root,message,names,signal,parent,respond=simulated){
   async function call(name,args){
     signal.throwIfAborted();
     const action={name,arguments:args};
@@ -59,7 +59,7 @@ async function supervise(root,message,names,signal,parent){
   }
   const [id,revId]=JSON.parse(fs.readFileSync(path.join(root,"intents"),"utf8"));
   const intent=await decide({id,parent,operation:"delegate",target:"workerLab",payload:brief({
-    goal:"lab-first",accept:"Return a fresh proof",required:[],evidence:[]},root)},simulated,signal);
+    goal:"lab-first",accept:"Return a fresh proof",required:[],evidence:[]},root)},respond,signal);
   let sends=0;
   const submit=()=>once(root,intent,clientRequestId=>{
     sends++;
@@ -87,7 +87,7 @@ async function supervise(root,message,names,signal,parent){
   const artifact=evidence(root,"x".repeat(51653));
   const change=await decide({id:revId,parent,operation:"revise",target:ref.childThreadId,payload:brief({
     goal:"lab-revise",accept:"Verify fixture and return a new proof",
-    required:["First proof accepted"],evidence:[artifact]},root)},simulated,signal);
+    required:["First proof accepted"],evidence:[artifact]},root)},respond,signal);
   let revisions=0,delivery;
   const revise=()=>once(root,change,async clientRequestId=>{
     revisions++;
