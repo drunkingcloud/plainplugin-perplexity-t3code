@@ -1,7 +1,14 @@
 const test=require("node:test"),assert=require("node:assert/strict");
-const {state,finish}=require("./supervision.cjs");
+const {state,finish,revision}=require("./supervision.cjs");
 const ref={taskId:"task",childThreadId:"child",providerInstanceId:"workerLab",childRunId:"run"};
 const row={threadId:"child",providerInstanceId:"workerLab",status:"completed",summary:"private"};
+test("revision must start a new task and run on the original thread",()=>{
+  const next={delivery:"started",threadId:"child",taskId:"next",runId:"new"};
+  assert.equal(revision(ref,next).taskId,"next");
+  assert.equal(revision(ref,{...next,delivery:"queued"}).taskId,"next");
+  for(const patch of [{delivery:"steered"},{delivery:"restarted"},{threadId:"other"},{taskId:"task"},{taskId:null},{runId:"run"}])
+    assert.throws(()=>revision(ref,{...next,...patch}));
+});
 test("observe only receipt-bound worker and never deliver listing content",()=>{
   assert.equal(state(ref,[row]),"completed");
   for(const rows of [[],[row,row],[{...row,threadId:"other"}],[{...row,providerInstanceId:"other"}],

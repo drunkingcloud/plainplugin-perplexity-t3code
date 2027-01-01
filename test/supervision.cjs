@@ -17,13 +17,21 @@ function finish(ref,x,proof){
     x.summary===proof,"invalid-result");
   return true;
 }
+function revision(ref,x){
+  check(["started","queued"].includes(x.delivery),"invalid-delivery");
+  check(x.threadId===ref.childThreadId,"thread-changed");
+  check(x.taskId && x.taskId!==ref.taskId,x.taskId?"old-task":"missing-task");
+  check(x.runId && x.runId!==ref.childRunId,x.runId?"old-run":"missing-run");
+  return {...ref,taskId:x.taskId,childRunId:x.runId};
+}
 async function worker(root,p,signal){
   const input=p.prompt.map(x=>x.text).join("");
-  check(input.includes("lab-first"),"unexpected-turn");
+  const second=input.includes("lab-revise");
+  check(second || input.includes("lab-first"),"unexpected-turn");
   const proof=randomUUID();
-  fs.writeFileSync(path.join(root,"first"),proof,{flag:"wx"});
+  fs.writeFileSync(path.join(root,second?"second":"first"),proof,{flag:"wx"});
   for(let i=0;i<300;i++){
-    if(fs.existsSync(path.join(root,"release")))return proof;
+    if(fs.existsSync(path.join(root,second?"release-two":"release")))return proof;
     await delay(100,undefined,{signal});
   }
   throw Error("release-timeout");
@@ -43,7 +51,8 @@ async function supervise(root,message,names,signal,parent){
     if(data.content?.[0]?.text)data=JSON.parse(data.content[0].text);
     return data;
   }
-  const intent={id:randomUUID(),parent,operation:"delegate",target:"workerLab",payload:"lab-first"};
+  const [id,revId]=JSON.parse(fs.readFileSync(path.join(root,"intents"),"utf8"));
+  const intent={id,parent,operation:"delegate",target:"workerLab",payload:"lab-first"};
   let sends=0;
   const submit=()=>once(root,intent,clientRequestId=>{
     sends++;
@@ -68,6 +77,24 @@ async function supervise(root,message,names,signal,parent){
   const result=await call("task_status",{taskId:ref.taskId});
   const proof=fs.readFileSync(path.join(root,"first"),"utf8");
   finish(ref,result,proof);
-  return {running:true,completed:true,verified:true,sends};
+  const change={id:revId,parent,operation:"revise",target:ref.childThreadId,payload:"lab-revise"};
+  let revisions=0,delivery;
+  const revise=()=>once(root,change,async clientRequestId=>{
+    revisions++;
+    const reply=await call("t3_thread_send",{threadId:change.target,message:change.payload,clientRequestId});
+    const candidate=revision(ref,reply);
+    delivery=reply.delivery;
+    return candidate;
+  });
+  const {receipt:next}=await revise();
+  check((await revise()).receipt?.taskId===next.taskId && revisions===1,"revision-replayed");
+  await observe("running");
+  fs.writeFileSync(path.join(root,"release-two"),"",{flag:"wx"});
+  await observe("completed");
+  const revised=await call("task_status",{taskId:next.taskId});
+  const proof2=fs.readFileSync(path.join(root,"second"),"utf8");
+  check(proof!==proof2,"reused-result");
+  finish(next,revised,proof2);
+  return {running:true,completed:true,verified:true,sends,revisions,sameThread:true,delivery};
 }
-module.exports={state,finish,worker,supervise};
+module.exports={state,finish,worker,supervise,revision};

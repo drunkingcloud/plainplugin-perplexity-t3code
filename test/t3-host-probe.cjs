@@ -71,7 +71,7 @@ function agent(root, role) {
     return {sessionId,models:{currentModelId:model,availableModels:[{modelId:model,name:model}]}};
   });
   peer.onRequest("session/prompt",async p=>{
-    if (used || p.sessionId!==sessionId) throw Error("inactive");
+    if ((used && role!=="worker") || p.sessionId!==sessionId) throw Error("inactive");
     used=true;
     let text;
     try {
@@ -105,7 +105,10 @@ async function lab(mode) {
   const instance=role=>({driver:"acpRegistry",displayName:"Lab "+role,
     enabled:true,config:{source:"local",commandPath:process.execPath,commandArgs:[__filename,"--agent",root,role]}});
   const config={providerInstances:{[provider]:instance(supervision?"parent":joined?"joined":"read")}};
-  if(supervision)config.providerInstances.workerLab=instance("worker");
+  if(supervision){
+    config.providerInstances.workerLab=instance("worker");
+    fs.writeFileSync(path.join(root,"intents"),JSON.stringify([randomUUID(),randomUUID()]),{flag:"wx"});
+  }
   fs.writeFileSync(path.join(home,"userdata","settings.json"),JSON.stringify(config),{flag:"wx"});
   const options={cwd,windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:"1",
     T3CODE_HOME:home,T3CODE_LAN:"false",PERPLEXITY_ACP_DEBUG:"0"}};
