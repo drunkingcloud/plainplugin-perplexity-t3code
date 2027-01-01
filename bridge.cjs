@@ -26,7 +26,8 @@ const breaker = {
     } catch {}
   },
 };
-const api = router({ client, exec, native, mode, breaker, preview:process.argv.includes("--t3-read-preview") });
+const beta=process.argv.includes("--t3-beta");
+const api = router({ client, exec, native, mode, breaker, beta, preview:beta || process.argv.includes("--t3-read-preview") });
 for (const method of methods)
   client.onRequest(method, (p) => api.dispatch(method, p));
 client.onNotification("session/cancel", (p) =>

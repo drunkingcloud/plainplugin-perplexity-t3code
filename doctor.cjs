@@ -12,7 +12,7 @@ async function check() {
   const cfg = JSON.parse(
     fs.readFileSync(path.join(t3, "userdata", "settings.json"), "utf8"),
   );
-  const preview=process.argv.includes("--preview");
+  const preview=process.argv.includes("--preview") || process.argv.includes("--beta");
   const key=preview?"perplexityComputerT3Preview":"perplexityComputer";
   const primary = cfg.providerInstances?.[key];
   if (!primary) {
@@ -45,7 +45,7 @@ async function check() {
       .readdirSync(path.join(__dirname, upstream))
       .map((f) => path.join(upstream, f)),
   ];
-  const match = paths.every(
+  const match = (!process.argv.includes("--beta") || (primary.config.commandArgs[1]==="--backend=native" && primary.config.commandArgs[2]==="--t3-beta")) && paths.every(
     (f) =>
       fs.existsSync(path.join(dir, f)) &&
       fs

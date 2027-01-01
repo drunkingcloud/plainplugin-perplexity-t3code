@@ -1,0 +1,15 @@
+const fs=require("node:fs"),path=require("node:path"),os=require("node:os");
+const name=process.argv[2];
+if(!/^t3-lab-[a-z0-9]{6}$/i.test(name))throw Error("not a lab");
+const home=path.join(os.tmpdir(),name,"home");
+const settings=path.join(home,"userdata","settings.json");
+const raw=fs.readFileSync(settings,"utf8"),cfg=JSON.parse(raw);
+const args=cfg.providerInstances.perplexityComputerT3Preview.config.commandArgs;
+if(args.at(-1)!=="--fixture-local-only" || !args[0].startsWith(home+path.sep))throw Error("not a fixture");
+const staging=fs.mkdtempSync(path.join(home,"lab-"));
+fs.mkdirSync(path.join(staging,"userdata"));
+const entry=require("../install.cjs").deploy(staging,false,true,true);
+args[0]=entry;
+if(fs.readFileSync(settings,"utf8")!==raw)throw Error("changed");
+fs.writeFileSync(settings+".next",JSON.stringify(cfg),{flag:"wx"});
+fs.renameSync(settings+".next",settings);

@@ -11,6 +11,7 @@ const files = [
   "prompt-budget.cjs",
   "router.cjs",
   "t3-preview.cjs",
+  "beta.cjs","beta-host.cjs","codex-policy.cjs","ledger.cjs",
   "exec.cjs",
   "turn.cjs",
   "events.cjs",
@@ -18,10 +19,11 @@ const files = [
   "store.cjs",
 ];
 
-function deploy(home, rollback = false, preview = false) {
+function deploy(home, rollback = false, preview = false, beta=false) {
+  preview=preview || beta;
   const key=preview?"perplexityComputerT3Preview":"perplexityComputer";
   const dir = path.join(home, "tools", preview?"perplexity-computer-t3-preview":"perplexity-computer");
-  const flags=preview?["--backend=native","--t3-read-preview"]:[];
+  const flags=preview?["--backend=native",beta?"--t3-beta":"--t3-read-preview"]:[];
   const settings = path.join(home, "userdata", "settings.json");
   assert(fs.existsSync(path.dirname(settings)), "Start T3 Code first");
   const exists = fs.existsSync(settings);
@@ -66,7 +68,8 @@ function deploy(home, rollback = false, preview = false) {
     fs.accessSync(file);
   }
   if (!fresh) {
-    assert.deepEqual(args.slice(1),flags,"Unexpected provider arguments");
+    if(preview)assert(args.length===3 && args[1]==="--backend=native" && ["--t3-beta","--t3-read-preview"].includes(args[2]),"Unexpected provider arguments");
+    else assert.deepEqual(args.slice(1),flags,"Unexpected provider arguments");
     validate(current);
   }
   const release =
@@ -96,6 +99,11 @@ function deploy(home, rollback = false, preview = false) {
         delete cfg.providerInstances;
     } else {
       validate(saved.entry);
+      if(preview){
+        assert(["--t3-beta","--t3-read-preview"].includes(saved.previewFlag??"--t3-read-preview"));
+        flags[1]=saved.previewFlag??"--t3-read-preview";
+        primary.displayName=saved.displayName??"Perplexity Computer (T3 Read Preview)";
+      }
       primary.config.commandArgs = [saved.entry,...flags];
     }
     if (
@@ -116,6 +124,11 @@ function deploy(home, rollback = false, preview = false) {
       });
     }
     const saved = { entry: current ?? null, hadProviders };
+    if(preview){
+      saved.previewFlag=args[2];
+      saved.displayName=primary.displayName;
+      primary.displayName=beta?"Perplexity Computer (Codex Beta)":"Perplexity Computer (T3 Read Preview)";
+    }
     if (isExtra) {
       saved.extraPath = extra.config.commandArgs[0];
       saved.enabled = extra.enabled;
@@ -152,6 +165,7 @@ if (require.main === module)
         ? "uninstall"
         : process.argv.includes("--rollback"),
       process.argv.includes("--preview"),
+      process.argv.includes("--beta"),
     ) ?? "Provider removed; backups retained",
   );
 module.exports = { deploy, files };

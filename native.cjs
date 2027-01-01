@@ -29,6 +29,7 @@ function native(client, options = {}) {
   // Inspect the final blocks after Ichen adds Plan, workspace and image text.
   // Never retry an upstream request, even if its outcome is unknown.
   const upstreamFactory = (config) => {
+    if(options.beta)config.env=Object.fromEntries(Object.entries(process.env).filter(([k])=>!/^T3(?:CODE|_)|^MCP_/i.test(k)));
     const upstream = (options.upstreamFactory ?? createUpstreamAcp)(config);
     const request = upstream.request.bind(upstream);
     upstream.request = async (method, params, timeout) => {
@@ -64,10 +65,18 @@ function native(client, options = {}) {
       ? withWake((...args) => peer.request(...args), work, cwd)
       : work();
   const queue = [];
-  let bound, id;
+  let bound, id, capture;
   peer.onAnyNotification((method, params) => {
     if (disposed) return;
     const u = params?.update;
+    if(capture){
+      if(params?.sessionId===id && u?.sessionUpdate==="agent_message_chunk" && u.content?.type==="text"){
+        if(capture.text.length+u.content.text.length>16000)capture.bad=true;
+        else capture.text+=u.content.text;
+      }
+      if(u?.sessionUpdate==="tool_call" || u?.sessionUpdate==="tool_call_update")capture.bad=true;
+      return;
+    }
     if (
       u?.sessionUpdate === "available_commands_update" &&
       Array.isArray(u.availableCommands) &&
@@ -82,6 +91,7 @@ function native(client, options = {}) {
   });
   peer.onRequest("session/request_permission", async (params) => {
     const denied = { outcome: { outcome: "cancelled" } };
+    if(capture){capture.bad=true;return denied;}
     if (!active || disposed || params.sessionId !== id) return denied;
     try {
       const r = await client.request("session/request_permission", params);
@@ -217,6 +227,19 @@ function native(client, options = {}) {
         if (next === "code") bound?.save("code");
         return remember(r);
       });
+    },
+    async ask(type,text,signal){
+      signal.throwIfAborted();
+      if(capture || disposed || !options.beta)throw Error("not-ready");
+      const state=capture={text:"",bad:false};
+      const cancel=()=>this.cancel({sessionId:id});
+      signal.addEventListener("abort",cancel,{once:true});
+      try{
+        const r=await this.request("session/prompt",{sessionId:id,prompt:[{type:"text",text}]});
+        signal.throwIfAborted();
+        if(state.bad || r.stopReason!=="end_turn")throw Error("decision-rejected");
+        return state.text;
+      }finally{signal.removeEventListener("abort",cancel);capture=null;}
     },
     cancel(params) {
       peer.notify("session/cancel", params);

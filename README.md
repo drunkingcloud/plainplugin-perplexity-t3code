@@ -1,5 +1,7 @@
 # plainplugin-perplexity-t3code
 
+本地试用分支：[Computer × Codex 自用 Beta](docs/CODEX-BETA.md)。使用独立预览入口，不改变稳定版默认行为。
+
 [English](README.en.md) · [贡献指南](CONTRIBUTING.md) · [安全报告](SECURITY.md) · [MIT 许可](LICENSE)
 
 [![Windows CI](https://github.com/drunkingcloud/plainplugin-perplexity-t3code/actions/workflows/ci.yml/badge.svg)](https://github.com/drunkingcloud/plainplugin-perplexity-t3code/actions/workflows/ci.yml)

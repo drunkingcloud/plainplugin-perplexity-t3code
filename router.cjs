@@ -17,12 +17,14 @@ const methods = [
   "session/cancel",
 ];
 
-function router({ client, exec, native, mode, breaker, timeout = 10500, preview = false }) {
+function router({ client, exec, native, mode, breaker, timeout = 10500, preview = false, beta=false }) {
   if (!["auto", "exec", "native"].includes(mode))
     throw Error("Expected auto, exec or native");
   const sessions = new Map(),
     opening = new Set();
   let previewClaimed=false, grant, inRead;
+  let flow,plan=false,occupied=false;
+  const emit=text=>notify("session/update",{sessionId:grant,update:{sessionUpdate:"agent_message_chunk",content:{type:"text",text}}});
   const notify = (method, p) => client.notify(method, p);
   let init = {},
     closed = false;
@@ -36,7 +38,7 @@ function router({ client, exec, native, mode, breaker, timeout = 10500, preview 
       ? !knownExec
       : mode === "native" || (mode === "auto" && !breaker.cooling());
     if (tryNative) {
-      const instance = native(client);
+      const instance = native(client,{beta});
       opening.add(instance);
       try {
         const result = await instance.open(
@@ -181,12 +183,59 @@ function router({ client, exec, native, mode, breaker, timeout = 10500, preview 
       }
       const out=await open(method,p);
       if(eligible)grant=out.sessionId;
+      if(eligible && beta){
+        const path=require("node:path");
+        const inst=sessions.get(grant);
+        plan=out.modes?.currentModeId==="plan" || out.configOptions?.some(o=>o.id==="mode" && o.currentValue==="plan");
+        flow=require("./beta.cjs").create({
+          dir:path.join(require("./store.cjs").root,"beta-intents"),
+          connect:require("./beta-host.cjs").host(client,process.env.T3CODE_HOME || path.join(require("node:os").homedir(),".t3"),canonical(p.cwd)),
+          ask:(...args)=>inst.ask(...args),progress:s=>emit(s+"\n\n")
+        });
+      }
       return out;
     }
     if (!sessions.has(p.sessionId))
       throw new JsonRpcError(-32602, "Unknown session; no message sent");
     const instance = sessions.get(p.sessionId);
-    if(p.sessionId===grant && ["session/cancel","session/close"].includes(method))inRead?.abort();
+    if(p.sessionId===grant && ["session/cancel","session/close"].includes(method)){
+      flow?.clear();
+      if(inRead){
+        inRead.abort();
+        if(method==="session/cancel")return {};
+      }
+    }else if(beta && p.sessionId===grant && (inRead || occupied))throw new JsonRpcError(-32602,"协作处理中，请等待本轮结束。");
+    if(beta && method==="session/prompt"){
+      const command=require("./beta.cjs").fromBlocks(p.prompt);
+      if(command){
+        if(command.kind==="invalid"){
+          notify("session/update",{sessionId:p.sessionId,update:{sessionUpdate:"agent_message_chunk",content:{type:"text",text:"拒绝工具代发、附件或未识别的协作上下文。请本人单独输入。未提交模型请求。"}}});
+          return {stopReason:"end_turn"};
+        }
+        if(!flow || p.sessionId!==grant || !instance || plan)
+          throw new JsonRpcError(-32602,"协作需要新建 Beta 会话、Code 模式和单条无附件文本。未转发。");
+        const controller=inRead=new AbortController();
+        const timer=setTimeout(()=>controller.abort(),480000);
+        try{
+          const answer=await flow.run(command,controller.signal);
+          controller.signal.throwIfAborted();
+          emit(answer);
+        }catch(e){
+          flow.clear();
+          const code=/^[a-z-]{1,35}$/.test(e.message)?e.message:"unconfirmed";
+          emit("协作停止（"+flow.stage+" / "+code+"）。未重试。"+
+            (["dispatch","observe","review"].includes(flow.stage)?"任务可能已发送，请先检查 Codex 子线程。":"本轮没有发送 Codex 任务。"));
+        }finally{clearTimeout(timer);inRead=undefined;}
+        return {stopReason:controller.signal.aborted?"cancelled":"end_turn"};
+      }
+      if(process.argv.includes("--fixture-local-only")){
+        const blocks=p.prompt??[];
+        const shape=blocks.map(b=>[b.type,b.text?.length]);
+        notify("session/update",{sessionId:p.sessionId,update:{sessionUpdate:"agent_message_chunk",content:{type:"text",text:"fixture-shape:"+JSON.stringify(shape)}}});
+        return {stopReason:"end_turn"};
+      }
+      if(p.sessionId===grant)flow?.clear();
+    }
     if(method==="session/prompt" && p.prompt?.some(b=>b.type==="text" && /^\s*\/t3-status(?:\s|$)/i.test(b.text))){
       if(p.prompt.length!==1 || p.prompt[0].text.trim()!=="/t3-status")
         throw new JsonRpcError(-32602,"/t3-status 不接受参数或附件。");
@@ -220,10 +269,12 @@ function router({ client, exec, native, mode, breaker, timeout = 10500, preview 
           "原生模式请使用 /plan on 或 /plan off。Exec 不支持 Plan。",
         );
       const modeId = ["off", "code"].includes(arg) ? "code" : "plan";
-      await instance.request("session/set_mode", {
+      if(flow && p.sessionId===grant){occupied=true;plan=true;}
+      try{await instance.request("session/set_mode", {
         sessionId: p.sessionId,
         modeId,
-      });
+      });if(flow && p.sessionId===grant)plan=modeId==="plan";}
+      finally{if(p.sessionId===grant)occupied=false;}
       notify("session/update", {
         sessionId: p.sessionId,
         update: {
@@ -263,7 +314,7 @@ function router({ client, exec, native, mode, breaker, timeout = 10500, preview 
               (instance ? "native" : "exec") +
               " | " +
               mode +
-              (grant && p.sessionId===grant ? " | MCP: T3 read-only preview (/t3-status)" : " | MCP: off"),
+              (grant && p.sessionId===grant ? beta?" | MCP: T3 Codex Beta (/t3-help)":" | MCP: T3 read-only preview (/t3-status)" : " | MCP: off"),
           },
         },
       });
@@ -274,6 +325,16 @@ function router({ client, exec, native, mode, breaker, timeout = 10500, preview 
       if (method === "session/cancel") {
         instance.cancel(p);
         return {};
+      }
+      if(flow && p.sessionId===grant){
+        occupied=true;
+        const change=method==="session/set_mode"?p.modeId:method==="session/set_config_option" && p.configId==="mode"?p.value:null;
+        if(change){plan=true;flow.clear();}
+        try{
+          const result=await instance.request(method,p);
+          if(change)plan=change==="plan";
+          return result;
+        }finally{occupied=false;}
       }
       return await instance.request(method, p);
     } finally {

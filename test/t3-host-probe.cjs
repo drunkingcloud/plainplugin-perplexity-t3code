@@ -102,7 +102,8 @@ async function lab(mode) {
   const driving=["--drive","--drive-live"].includes(mode) || codex;
   const supervision=mode==="--supervise" || audit || driving;
   const catalog=mode==="--catalog";
-  const preview=mode==="--preview";
+  const beta=mode==="--beta" || mode==="--beta-ui";
+  const preview=mode==="--preview" || beta;
   const joined=!supervision && !catalog && !preview && mode!=="--lab";
   const base = path.join(process.env.LOCALAPPDATA,"Programs","t3code");
   const exe = path.join(base,"T3 Code (Nightly).exe");
@@ -112,13 +113,13 @@ async function lab(mode) {
   const home=path.join(root,"home"), cwd=path.join(root,"empty");
   fs.mkdirSync(path.join(home,"userdata"),{recursive:true});
   fs.mkdirSync(cwd);
-  const provider="readLab";
+  const provider=beta?require("../beta-host.cjs").provider:"readLab";
   const instance=role=>({driver:"acpRegistry",displayName:"Lab "+role,
     enabled:true,config:{source:"local",commandPath:process.execPath,commandArgs:[__filename,"--agent",root,role]}});
   const config={providerInstances:{[provider]:instance(codex?"codex-parent":catalog?"catalog":supervision?"parent":joined?"joined":"read")}};
   if(preview)config.providerInstances[provider].config.commandArgs=[
     require.resolve("../bridge.cjs"),"--backend=native","--t3-read-preview"];
-  if(catalog || codex){
+  if(catalog || codex || beta){
     config.providerInstances.codex={driver:"codex",enabled:true};
     if(require("./codex-lab.cjs").reviewed(exe,bin,cwd))fs.writeFileSync(path.join(root,"reviewed"),"ok",{flag:"wx"});
   }
@@ -128,7 +129,15 @@ async function lab(mode) {
     if(!codex)config.providerInstances.workerLab=instance("worker");
     fs.writeFileSync(path.join(root,"intents"),JSON.stringify(ids),{flag:"wx"});
   }
+  if(beta)delete config.providerInstances[provider];
   fs.writeFileSync(path.join(home,"userdata","settings.json"),JSON.stringify(config),{flag:"wx"});
+  if(beta){
+    require("../install.cjs").deploy(home,false,true,true);
+    const file=path.join(home,"userdata","settings.json");
+    const temp=JSON.parse(fs.readFileSync(file));
+    temp.providerInstances[provider].config.commandArgs.push("--fixture-local-only");
+    fs.writeFileSync(file,JSON.stringify(temp));
+  }
   const options={cwd,windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:"1",
     T3CODE_HOME:home,T3CODE_LAN:"false",PERPLEXITY_ACP_DEBUG:"0"}};
   const srv = require("node:net").createServer();
@@ -136,7 +145,7 @@ async function lab(mode) {
   const port=String(srv.address().port);
   await new Promise(ok=>srv.close(ok));
   const child=spawn(exe,[bin,"--mode","web","--host","127.0.0.1","--port",port,
-    "--no-browser","--base-dir",home,"--auto-bootstrap-project-from-cwd",cwd],
+    ...(mode==="--beta-ui"?[]:["--no-browser"]),"--base-dir",home,"--auto-bootstrap-project-from-cwd",cwd],
     {...options,stdio:"ignore"});
   const done = new Promise(ok=>child.once("exit",ok));
   const stop=new AbortController();
@@ -149,9 +158,9 @@ async function lab(mode) {
     }
     if(!ready)throw Error("startup: "+child.exitCode+" "+fs.readdirSync(path.join(home,"userdata")).join(","));
     const title="fixture-"+randomUUID();
-    const command=(...args)=>promisify(execFile)(exe,[bin,...args],{...options,timeout:driving?340000:joined?190000:60000});
+    const command=(...args)=>promisify(execFile)(exe,[bin,...args],{...options,timeout:beta?510000:driving?340000:joined?190000:60000});
     pending=command("thread","start","--base-dir",home,cwd,
-      preview?"/t3-status":supervision?"Run the isolated two-stage synthetic test.":"Read synthetic status only.","--local","--provider",provider,"--model",model,
+      beta?"/t3-check":preview?"/t3-status":supervision?"Run the isolated two-stage synthetic test.":"Read synthetic status only.","--local","--provider",provider,"--model",model,
       "--title",title,"--wait","--json");
     if(joined || driving) {
       const lookup=async id=>JSON.parse((await command("thread","show","--base-dir",home,id,"--messages","0","--json")).stdout).thread;
@@ -166,6 +175,26 @@ async function lab(mode) {
     }
     const {stdout}=await pending;
     const response=JSON.parse(stdout);
+    if(beta){
+      const verified=response.reply?.startsWith("T3 协作 Beta 已就绪");
+      console.log("beta",{verified,fields:Object.keys(response),reason:response.reply?.match(/协作停止（[a-z-]+ \/ [a-z-]+）/)?.[0]});
+      if(!verified){process.exitCode=2;return;}
+      async function send(message){
+        const next=JSON.parse((await command("thread","send","--base-dir",home,response.threadId,message,"--wait","--json")).stdout);
+        if(next.threadId!==response.threadId || next.error || !next.reply)throw Error("turn-failed");
+        console.log("turn",next.status,next.reply.match(/协作停止（[a-z-]+ \/ [a-z-]+）/)?.[0]??"received");
+        return next.reply;
+      }
+      const task="让 Codex 做只读心算：17 + 25。第一轮只返回 DRAFT 加一个空格和答案。验收标准是 FINAL 加一个空格和正确答案，DRAFT 不合格，需在返工时替换为 FINAL。禁止工具、文件、命令及其他操作。";
+      const offer=await send(task);
+      if(!offer.includes("拒绝工具代发"))throw Error("tool-origin-not-blocked");
+      console.log("tool origin blocked");
+      if(mode==="--beta-ui"){
+        console.log("UI ready on loopback port",port);
+        await Promise.race([new Promise(resolve=>process.stdin.once("data",resolve)),delay(900000,null,{ref:false}),done]);
+      }
+      return;
+    }
     if(preview){
       const verified=typeof response.reply==="string" && response.reply.startsWith("T3 当前项目线程状态（") &&
         /running=1/.test(response.reply);
@@ -201,7 +230,7 @@ async function lab(mode) {
 }
 if(require.main===module){
   if(process.argv[2]==="--agent")agent(process.argv[3],process.argv[4]);
-  else if(["--lab","--joined","--computer-live","--supervise","--audit","--audit-live","--drive","--drive-live","--catalog","--codex-live","--preview"].includes(process.argv[2]))lab(process.argv[2]).catch(e=>{
+  else if(["--lab","--joined","--computer-live","--supervise","--audit","--audit-live","--drive","--drive-live","--catalog","--codex-live","--preview","--beta","--beta-ui"].includes(process.argv[2]))lab(process.argv[2]).catch(e=>{
     console.error("lab failed",e.code??e.name,
       /^([a-z-]+|agent: [a-z0-9-]+)$/.test(e.message)?e.message:"unconfirmed");
     process.exitCode=1;

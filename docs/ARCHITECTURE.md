@@ -1,5 +1,7 @@
 # 系统架构
 
+可选 Beta：router.cjs 从 T3 文本块识别协作指令，beta.cjs 持有会话内的待确认状态。beta-host.cjs 核对进程、父线程和运行身份，codex-policy.cjs 固定受审版本与能力，t3-preview.cjs 封装 MCP 连接。ledger.cjs 发送前独占登记摘要，成功后只存回执标识。native.cjs 捕获 Computer 文字决策，拒绝协作期间的 ACP 权限请求。测试模块不随插件安装。
+
 只读预览由 router.cjs 拦截 /t3-status，t3-preview.cjs 使用 T3 侧 ACP peer；native.cjs 仍收到空 MCP 列表。独立提供方拥有单独安装目录和实例 ID。
 
 研究链路（不部署）：[阶段十二](PHASE-12-CODEX.md)通过 drive.cjs 让外层独立 Computer 会话返回受限动作；T3 内的测试提供方使用 codex-lab.cjs 校验目录与模式，由 codex-flow.cjs 调用受限编排操作。模型不掌握 T3 连接或通用工具参数。测试宿主依赖同用户可信假设。
