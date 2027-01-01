@@ -38,6 +38,10 @@ function setup(t,opts={}){
     if(name==="task_status")return {...ref(),status:"completed",workState:"result_available",
       hasPendingChildRuns:false,model,summary:"result"+round,...opts.result};
     if(name==="t3_thread_send"){
+      assert.ok(args.message.includes("检查模块"));
+      assert.ok(args.message.includes("请补全证据"));
+      assert.match(args.message,/do not (?:call|use) t3_thread_read/i);
+      assert.doesNotMatch(args.message,/result1/);
       assert.equal(args.threadId,"child");round++;
       return {delivery:"started",threadId:"child",taskId:"task2",runId:"run2"};
     }

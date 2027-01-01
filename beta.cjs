@@ -49,7 +49,7 @@ function create({connect,dir,ask,now=Date.now,progress=()=>{}}){
     const id=randomUUID(), action=previous?"返工":"委派";
     const confirmation="确认"+action+" "+id.slice(0,8).toUpperCase();
     pending={parent,task,previous,change,id,confirmation,expires:now()+300000};
-    const terms=previous?"向原 Codex 子线程发送以上返工意见一次，Computer 再审阅一次。":
+    const terms=previous?"向原 Codex 子线程重附以下原任务和以上返工意见一次，禁止回读线程，Computer 再审阅一次。\n\n"+task:
       "将以下任务交给 Codex 一次，Computer 先判断是否委派、再审阅结果（最多两轮）。\n\n"+task;
     return terms+"\n\n目标：Codex / "+model+" · 当前项目 · 受审批模式。会使用双方账号用量，结果将交给 Computer。"+
       "\n5 分钟内单独回复「"+confirmation+"」；放弃请回复「取消委派」。";
@@ -85,7 +85,11 @@ function create({connect,dir,ask,now=Date.now,progress=()=>{}}){
         signal.throwIfAborted();
         const constraints="\n\n[T3] Only act within this project and the user's request. No subdelegation or publishing. "+
           "Request user approval for changes. Never expose secrets. Return a concise result and evidence (<= 3000 characters), not raw logs.";
-        const payload=(previous?change:task)+constraints;
+        const payload=(previous?
+          "Revise the existing answer now. This is the revision round, not the first draft. "+
+          "The original task and corrections are included below. Do not call t3_thread_read or look up thread history. "+
+          "Preserve the original restrictions. Apply only corrections within that scope. Return the corrected deliverable itself.\n"+
+          JSON.stringify({originalTask:task,corrections:change}):task)+constraints;
         checkPromptBudget([{type:"text",text:payload}]);
         fs.mkdirSync(dir,{recursive:true});
         stage="dispatch";
