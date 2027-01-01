@@ -1,5 +1,7 @@
 # plainplugin-perplexity-t3code
 
+**Opt-in Codex Beta:** Check out `feature/v2.1-personal-beta`, run `node install.cjs --beta` and verify with `node doctor.cjs --beta`. This replaces the read-only preview, not the stable provider. Start a new supervised thread and use `/t3-check` before submitting a task. The UI test verified dispatch and one same-thread revision, but the revised answer failed acceptance. The follow-up change has only been tested offline. [Setup and rollback](docs/CODEX-BETA.md) · [Acceptance evidence](docs/BETA-ACCEPTANCE.md) (Chinese).
+
 [简体中文](README.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [MIT](LICENSE)
 
 Use your signed-in Perplexity Computer account in T3 Code on Windows through the Agent Client Protocol. This independent project is not an official Perplexity or T3 Code product. No separate API key is required. Real prompts consume account usage and may run tools on your device.

@@ -1,6 +1,22 @@
-# Computer × Codex 自用 Beta
+# Computer × Codex Beta 使用指南
 
 仅适用于已核验的 Windows T3 Nightly、已登录并连接设备的 Computer 和已配置的 Codex。它使用 T3 内置工具，不开放外部 MCP。
+
+## 安装或升级
+
+准备 Node.js 22.13+、Git 和官方 Perplexity CLI。先启动过 T3，确认没有正在运行的任务。以下 PowerShell 命令使用独立目录，不覆盖已有仓库：
+
+```powershell
+git clone --branch feature/v2.1-personal-beta --single-branch https://github.com/drunkingcloud/plainplugin-perplexity-t3code.git perplexity-t3code-beta
+cd perplexity-t3code-beta
+npm.cmd test
+node install.cjs --beta
+node doctor.cjs --beta
+```
+
+若已在这个分支，先确认工作区干净，再用 `git pull --ff-only` 更新并执行最后三条命令。测试或检查失败时先排查，不要继续发送任务。安装复用只读预览的提供方 ID，不会出现两个预览入口。若列表没刷新，等任务结束后重启 T3。
+
+## 第一次委派
 
 1. 在项目中新建线程，选择 Perplexity Computer (Codex Beta)，建议选择 Supervised 和默认模型，不使用 Plan。不要复用旧的只读线程。
 2. 可先发 /t3-check 检查宿主与模型，或用 /t3-status 查看当前项目的状态计数。两者不提交模型提示。
@@ -16,4 +32,9 @@
 - 任务上限 6000 字符，结果上限 8000，审阅正文上限 4000。超限拒绝，不静默截断。模型只收到必要的任务和结果，原生会话自身仍有历史。
 - 仅支持新建的原生会话。恢复、工具代发、未知封装、额外内容及 Plan 不授予委派能力。若提示进程已绑定会话，换新线程。更新 T3 后若校验失败，需重新审查对应版本。
 - 每次观察最多五分钟。停止等待不会撤销远端任务。发送后超时、回执不明、审批待处理时请先看 Codex 子线程，勿直接重复下单。独占账本防止同一确认重发，重新申请确认码代表新请求。
-- 安装：在仓库运行 node install.cjs --beta。检查：node doctor.cjs --beta。回退：node install.cjs --beta --rollback。仅替换预览入口；如列表没刷新，等活跃任务结束后再重启 T3。稳定版不提供委派。
+
+## 回退
+
+没有活跃任务时，在安装所用的仓库执行 `node install.cjs --beta --rollback`。每次只退回上一次安装，可能是较早的 Beta 或只读预览；首次安装没有前一版本时会移除该入口。也可以直接切回独立的稳定提供方。
+
+诊断中的 `match: true` 只说明运行文件与当前源码一致，不能证明模型或委派成功。详见[界面验收记录](BETA-ACCEPTANCE.md)。
