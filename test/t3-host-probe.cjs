@@ -1,4 +1,4 @@
-// Windows integration fixture. Only --computer-live can send a real prompt.
+// Windows integration fixture. Only --computer-live and --audit-live send real prompts.
 const fs = require("node:fs");
 const path = require("node:path");
 const os = require("node:os");
@@ -91,7 +91,8 @@ function agent(root, role) {
   peer.onRequest("session/close",async()=>{abort.abort();return {};});
 }
 async function lab(mode) {
-  const supervision=mode==="--supervise";
+  const audit=mode==="--audit" || mode==="--audit-live";
+  const supervision=mode==="--supervise" || audit;
   const joined=!supervision && mode!=="--lab";
   const base = path.join(process.env.LOCALAPPDATA,"Programs","t3code");
   const exe = path.join(base,"T3 Code (Nightly).exe");
@@ -149,6 +150,12 @@ async function lab(mode) {
     const {proof,...stats}=JSON.parse(response.reply);
     console.log("Lab",stats,"title matched",proof===title);
     if(proof!==title || !stats.closed || (joined && stats.reads!==2) || (supervision && !stats.verified))process.exitCode=2;
+    else if(audit){
+      const second=fs.readFileSync(path.join(root,"second"),"utf8");
+      child.kill();
+      await done;
+      console.log("audit",await require("./joined-lab.cjs").audit(stats,second,mode,stop.signal));
+    }
   } finally {
     stop.abort();
     if(supervision){
@@ -166,7 +173,7 @@ async function lab(mode) {
 }
 if(require.main===module){
   if(process.argv[2]==="--agent")agent(process.argv[3],process.argv[4]);
-  else if(["--lab","--joined","--computer-live","--supervise"].includes(process.argv[2]))lab(process.argv[2]).catch(e=>{
+  else if(["--lab","--joined","--computer-live","--supervise","--audit","--audit-live"].includes(process.argv[2]))lab(process.argv[2]).catch(e=>{
     console.error("lab failed",e.code??e.name,
       /^([a-z-]+|agent: [a-z0-9-]+)$/.test(e.message)?e.message:"unconfirmed");
     process.exitCode=1;

@@ -9,7 +9,7 @@ async function read() {
   for(let i=0;i<400;i++){
     if(fs.existsSync(file("answer"))){
       const {status,proof}=JSON.parse(fs.readFileSync(file("answer"),"utf8"));
-      if(status!=="running" || !/^fixture-[a-f0-9-]{36}$/.test(proof))throw Error();
+      if(!["running","completed"].includes(status) || !/^fixture-[a-f0-9-]{36}$/.test(proof))throw Error();
       console.log(JSON.stringify({status,proof}));
       return;
     }

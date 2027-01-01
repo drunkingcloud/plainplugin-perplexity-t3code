@@ -68,7 +68,29 @@ async function exercise({root,title,lookup,mode,signal}){
   const [,outcome]=await Promise.all([verify(2),consume({root,title,mode,signal})]);
   return outcome;
 }
-async function consume({root,title,mode,signal}){
+function auditReady(stats){
+  return ["running","completed","verified","closed","sameThread"].every(k=>stats[k]===true) &&
+    stats.sends===1 && stats.revisions===1;
+}
+async function audit(stats,proof,mode,signal){
+  if(!auditReady(stats) || !require("../store.cjs").uuid(proof) ||
+    !["--audit","--audit-live"].includes(mode))throw Error("unconfirmed-audit");
+  const root=fs.mkdtempSync(path.join(require("node:os").tmpdir(),"t3-lab-"));
+  const dir=path.join(root,"consumer"),title="fixture-"+proof;
+  try {
+    fs.mkdirSync(dir);
+    const pending=consume({root,title,mode:mode==="--audit"?"--joined":"--computer-live",signal,status:"completed"});
+    const answer=async()=>{
+      const file=path.join(dir,"request");
+      await wait(file,130000,signal);
+      if(!fs.lstatSync(file).isFile() || fs.readFileSync(file,"utf8")!=="status")throw Error("invalid-operation");
+      publish(path.join(dir,"answer"),{status:"completed",proof:title});
+    };
+    const [outcome]=await Promise.all([pending,answer()]);
+    return outcome;
+  } finally {fs.rmSync(root,{recursive:true,force:true,maxRetries:5});}
+}
+async function consume({root,title,mode,signal,status="running"}){
   const cwd=path.join(root,"consumer"), file=path.join(cwd,"read.cjs");
   if(/[%!"^&|<>$`\r\n]/.test(file))throw Error("unsupported-path");
   fs.copyFileSync(path.join(__dirname,"read-once.cjs"),file,fs.constants.COPYFILE_EXCL);
@@ -76,7 +98,7 @@ async function consume({root,title,mode,signal}){
   let calls=0;
   if(mode==="--joined"){
     const result=JSON.parse((await invoke()).stdout);
-    if(result.status!=="running" || result.proof!==title) throw Error("wrong-proof");
+    if(result.status!==status || result.proof!==title) throw Error("wrong-proof");
     try {await invoke();throw Error("replay");}
     catch(e){if(e.code!==1 || !e.stderr.includes("unavailable"))throw e;}
     return {matched:true,replayDenied:true};
@@ -110,4 +132,4 @@ async function consume({root,title,mode,signal}){
     return {matched:true,calls};
   } finally {clearTimeout(timer);await client.close();}
 }
-module.exports={serve,exercise};
+module.exports={serve,exercise,auditReady,audit};

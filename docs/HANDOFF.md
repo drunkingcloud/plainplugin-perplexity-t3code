@@ -1,5 +1,7 @@
 # 维护交接
 
+研究分支最新复现：[联合验收](PHASE-8-AUDIT.md)。先 npm.cmd test，再 node test/t3-host-probe.cjs --audit。--audit-live 与 --computer-live 均使用真实账号，不得自动重跑。阶段四至七记录见 [路线图](ROADMAP.md)。研究代码不在部署清单内。
+
 运行基线为 [v2.0.0](https://github.com/drunkingcloud/plainplugin-perplexity-t3code/releases/tag/v2.0.0)。后续接手先看 [项目说明](PROJECT.md)、[最新变更](../CHANGELOG.md) 和 [维护约束](../AGENTS.md)，再核实机器状态。
 
 v2.0.1 已在 Windows 本机部署，未公开发布。跨进程原生恢复、超限预检及同会话上下文检查已通过，详见变更记录。MCP 关闭，未启动 Helium；不要宣称委派已验收。后续须另行评审工具接入和真实恢复失败时 T3 的历史交接，不得重放用户会话。

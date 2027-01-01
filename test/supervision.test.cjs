@@ -2,6 +2,12 @@ const test=require("node:test"),assert=require("node:assert/strict");
 const {state,finish,revision}=require("./supervision.cjs");
 const ref={taskId:"task",childThreadId:"child",providerInstanceId:"workerLab",childRunId:"run"};
 const row={threadId:"child",providerInstanceId:"workerLab",status:"completed",summary:"private"};
+test("audit is closed until both rounds and disconnection are confirmed",()=>{
+  const {auditReady}=require("./joined-lab.cjs");
+  const stats={running:true,completed:true,verified:true,closed:true,sameThread:true,sends:1,revisions:1};
+  assert.equal(auditReady(stats),true);
+  for(const k of Object.keys(stats))assert.equal(auditReady({...stats,[k]:0}),false);
+});
 test("revision must start a new task and run on the original thread",()=>{
   const next={delivery:"started",threadId:"child",taskId:"next",runId:"new"};
   assert.equal(revision(ref,next).taskId,"next");
