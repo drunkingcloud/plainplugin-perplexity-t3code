@@ -4,6 +4,8 @@
 
 Use your signed-in Perplexity Computer account in T3 Code on Windows through the Agent Client Protocol. This independent project is not an official Perplexity or T3 Code product. No separate API key is required. Real prompts consume account usage and may run tools on your device.
 
+Unreleased v2.0.1 checks native text blocks before submission using a local budget of 40,000 Unicode code points with two newlines between blocks. It never truncates or retries prompts. The CLI may apply additional checks.
+
 ## Quick start
 
 Install Node.js 22.13 or newer and the official Perplexity CLI. Sign in, connect your device and start T3 Code at least once using its default data directory. Download the named ZIP from [Releases](https://github.com/drunkingcloud/plainplugin-perplexity-t3code/releases/latest), extract it and start at the npm test step in the folder containing package.json. Alternatively, use Git in PowerShell:
@@ -24,7 +26,7 @@ No npm install is required. Start a new T3 conversation with **Perplexity Comput
 | Capability | Native ACP | Exec |
 |---|---|---|
 | Models | CLI catalog and model-specific controls | Choose before sending the first prompt |
-| History | Workspace-scoped list, load and resume | Local mapping and text history import |
+| History | Validate workspace bindings; require a scoped list match for unbound IDs | Local mapping and text history import |
 | Fork | No durable native fork advertised | Explicit exec mode, remote branch created on first turn |
 | Permissions | Plan declines mutating permission requests, not an OS sandbox | No Plan mode; interactive requests stop for review |
 | Skills | Dynamic commands | Use /skills, then /skill NAME REQUEST on a new conversation |

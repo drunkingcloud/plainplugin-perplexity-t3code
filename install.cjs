@@ -8,6 +8,7 @@ const files = [
   "bridge.cjs",
   "cli.cjs",
   "native.cjs",
+  "prompt-budget.cjs",
   "router.cjs",
   "exec.cjs",
   "turn.cjs",

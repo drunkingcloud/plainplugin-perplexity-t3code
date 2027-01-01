@@ -9,7 +9,8 @@ flowchart TD
   R --> N[native.cjs]
   R --> E[exec.cjs]
   N --> I[vendor/ichen]
-  I --> A[computer acp]
+  I --> P[prompt-budget.cjs]
+  P --> A[computer acp]
   E --> C[content.cjs]
   E --> U[turn.cjs]
   U --> X[computer exec]
@@ -26,6 +27,8 @@ flowchart TD
 3. [native.cjs](../native.cjs) 为每个原生会话隔离一个上游实例。激活前先排队通知、拒绝授权。Windows 长等待时补发一次只读列表查询，不重复业务请求。
 4. [exec.cjs](../exec.cjs) 选择模型并恢复映射。[content.cjs](../content.cjs) 校验附件、解析技能；[turn.cjs](../turn.cjs) 管理子进程与取消；[events.cjs](../events.cjs) 将流式内容转换为更新。
 5. 官方 CLI 返回的远端任务 ID 与本地 ACP ID 可能不同。仅凭标题、最后一条会话或临时线程号不能恢复或停止任务。
+
+原生 upstreamFactory 在 Ichen 组装完成后对 session/prompt 执行 [预算预检](../prompt-budget.cjs)，其他 RPC 直接转发。仅本地预检拒绝时还原 Ichen 已消费的首轮状态；不回滚官方已收到的请求。更新上游时须复测 sessions、promptCount、systemPrompt 和 additionalDirectories 的生命周期。
 
 ## 数据与信任边界
 

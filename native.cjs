@@ -3,6 +3,8 @@
 const { PassThrough } = require("node:stream");
 const { JsonRpcPeer } = require("./vendor/ichen/src/jsonrpc.mjs");
 const { createAcpServer } = require("./vendor/ichen/src/server.mjs");
+const { createUpstreamAcp } = require("./vendor/ichen/src/upstream-acp.mjs");
+const { checkPromptBudget } = require("./prompt-budget.cjs");
 const { cliHelper: createCliHelper } = require("./cli.cjs");
 const { buildModelsState } = require("./vendor/ichen/src/session-enhancer.mjs");
 // Windows CLI may leave a completed request queued until another input arrives.
@@ -22,7 +24,32 @@ function native(client, options = {}) {
   const input = new PassThrough(),
     output = new PassThrough();
   const cliHelper = options.cliHelper ?? createCliHelper();
-  const server = createAcpServer({ ...options, cliHelper, input, output });
+  const useBinding = !options.upstreamFactory || options.bindingDir !== undefined;
+  let firstTurn;
+  // Inspect the final blocks after Ichen adds Plan, workspace and image text.
+  // Never retry an upstream request, even if its outcome is unknown.
+  const upstreamFactory = (config) => {
+    const upstream = (options.upstreamFactory ?? createUpstreamAcp)(config);
+    const request = upstream.request.bind(upstream);
+    upstream.request = async (method, params, timeout) => {
+      if (method === "session/prompt") {
+        try {
+          checkPromptBudget(params.prompt);
+        } catch (error) {
+          // Ichen consumes first-turn metadata before calling upstream.request.
+          const session = server.sessions.get(params.sessionId);
+          if (firstTurn && session === firstTurn.session && session.promptCount === 1)
+            Object.assign(session, firstTurn.initial);
+          else if (session?.promptCount > 0) session.promptCount--;
+          throw error;
+        }
+        firstTurn = undefined;
+      }
+      return request(method, params, timeout);
+    };
+    return upstream;
+  };
+  const server = createAcpServer({ ...options, cliHelper, input, output, upstreamFactory });
   const peer = new JsonRpcPeer(output, input, { label: "native" });
   let active = false,
     disposed = false;
@@ -71,15 +98,12 @@ function native(client, options = {}) {
     async open(init, method, params, timeout) {
       await peer.request("initialize", init, timeout);
       cwd = params.cwd;
-      if (
-        !options.upstreamFactory &&
-        ["session/load", "session/resume"].includes(method)
-      )
-        bound = require("./store.cjs").binding(params.sessionId, cwd);
-      if (
-        method === "session/load" ||
-        (method === "session/resume" && bound && !bound.mode)
-      ) {
+      const restoring = method === "session/load" || method === "session/resume";
+      if (useBinding && restoring)
+        bound = require("./store.cjs").binding(params.sessionId, cwd, options.bindingDir);
+      // The CLI list may omit valid ACP IDs. A validated local binding
+      // establishes workspace ownership, not success of the actual load.
+      if (restoring && !bound?.mode) {
         const { canonical, uuid } = require("./store.cjs");
         const scope = canonical(cwd);
         if (!uuid(params.sessionId)) throw Error("Invalid session ID");
@@ -102,8 +126,15 @@ function native(client, options = {}) {
         await wake(() => peer.request(method, params, timeout)),
       );
       id = result.sessionId || params.sessionId;
-      if (!options.upstreamFactory && method !== "session/list") {
-        bound ??= require("./store.cjs").binding(id, cwd);
+      if (method === "session/new") {
+        const session = server.sessions.get(id);
+        if (session) {
+          const { promptCount, systemPrompt, additionalDirectories } = session;
+          firstTurn = { session, initial: { promptCount, systemPrompt, additionalDirectories } };
+        }
+      }
+      if (useBinding && method !== "session/list") {
+        bound ??= require("./store.cjs").binding(id, cwd, options.bindingDir);
         if (bound.mode === "plan") {
           const r = remember(
             await peer.request(
