@@ -2,6 +2,7 @@
 const fs=require("node:fs"),path=require("node:path");
 const {randomUUID}=require("node:crypto");
 const {once}=require("./ledger.cjs");
+const {brief,evidence,resolve}=require("./brief.cjs");
 const {setTimeout:delay}=require("node:timers/promises");
 function check(ok,code){if(!ok)throw Error(code);}
 function state(ref,rows){
@@ -28,6 +29,10 @@ async function worker(root,p,signal){
   const input=p.prompt.map(x=>x.text).join("");
   const second=input.includes("lab-revise");
   check(second || input.includes("lab-first"),"unexpected-turn");
+  if(second){
+    const ref=input.match(/proof-[a-f0-9]{64}/)?.[0];
+    check(!input.includes("x".repeat(64)) && resolve(root,ref)==="x".repeat(51653),"wrong-evidence");
+  }
   const proof=randomUUID();
   fs.writeFileSync(path.join(root,second?"second":"first"),proof,{flag:"wx"});
   for(let i=0;i<300;i++){
@@ -52,7 +57,8 @@ async function supervise(root,message,names,signal,parent){
     return data;
   }
   const [id,revId]=JSON.parse(fs.readFileSync(path.join(root,"intents"),"utf8"));
-  const intent={id,parent,operation:"delegate",target:"workerLab",payload:"lab-first"};
+  const intent={id,parent,operation:"delegate",target:"workerLab",payload:brief({
+    goal:"lab-first",accept:"Return a fresh proof",required:[],evidence:[]},root)};
   let sends=0;
   const submit=()=>once(root,intent,clientRequestId=>{
     sends++;
@@ -77,7 +83,10 @@ async function supervise(root,message,names,signal,parent){
   const result=await call("task_status",{taskId:ref.taskId});
   const proof=fs.readFileSync(path.join(root,"first"),"utf8");
   finish(ref,result,proof);
-  const change={id:revId,parent,operation:"revise",target:ref.childThreadId,payload:"lab-revise"};
+  const artifact=evidence(root,"x".repeat(51653));
+  const change={id:revId,parent,operation:"revise",target:ref.childThreadId,payload:brief({
+    goal:"lab-revise",accept:"Verify fixture and return a new proof",
+    required:["First proof accepted"],evidence:[artifact]},root)};
   let revisions=0,delivery;
   const revise=()=>once(root,change,async clientRequestId=>{
     revisions++;
@@ -95,6 +104,7 @@ async function supervise(root,message,names,signal,parent){
   const proof2=fs.readFileSync(path.join(root,"second"),"utf8");
   check(proof!==proof2,"reused-result");
   finish(next,revised,proof2);
-  return {running:true,completed:true,verified:true,sends,revisions,sameThread:true,delivery};
+  return {running:true,completed:true,verified:true,sends,revisions,sameThread:true,delivery,
+    briefPoints:[...change.payload].length};
 }
 module.exports={state,finish,worker,supervise,revision};
