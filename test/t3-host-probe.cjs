@@ -42,7 +42,7 @@ async function readHost(peer, servers, inspect, fixture) {
     evidence.threadCount=data.threads?.length??-1;
     evidence.proof = evidence.threadCount===1 && /^fixture-[a-f0-9-]{36}$/.test(title) ? title : null;
     if (inspect && evidence.proof) inspect(data.threads[0]);
-    if(fixture && evidence.proof)Object.assign(evidence,await fixture(message,names));
+    if(fixture && evidence.proof)Object.assign(evidence,await fixture(message,names,data.threads[0].threadId));
     return evidence;
   } finally {
     await call("mcp/disconnect",{connectionId});
@@ -78,11 +78,12 @@ function agent(root, role) {
       const read=inspect=>readHost(peer,servers,inspect);
       if(role==="worker")text=await require("./supervision.cjs").worker(root,p,abort.signal);
       else if(role==="parent")text=JSON.stringify(await readHost(peer,servers,null,
-        (message,names)=>require("./supervision.cjs").supervise(root,message,names,abort.signal)));
+        (message,names,parent)=>require("./supervision.cjs").supervise(root,message,names,abort.signal,parent)));
       else text=JSON.stringify(role==="joined" ? await require("./joined-lab.cjs").serve(root,read,abort.signal) : await read());
     }
     catch(e){text=JSON.stringify({failure:typeof e.code==="number"?e.code:
       (/^[a-z-]+$/.test(e.message)?e.message:"unconfirmed")});}
+    if(role==="parent")fs.writeFileSync(path.join(root,"parent-result"),text,{flag:"wx"});
     peer.notify("session/update",{sessionId,update:{sessionUpdate:"agent_message_chunk",
       content:{type:"text",text}}});
     return {stopReason:"end_turn"};
@@ -147,6 +148,12 @@ async function lab(mode) {
     if(proof!==title || !stats.closed || (joined && stats.reads!==2) || (supervision && !stats.verified))process.exitCode=2;
   } finally {
     stop.abort();
+    if(supervision){
+      const file=path.join(root,"parent-result");
+      console.log("fixture",{worker:fs.existsSync(path.join(root,"first")),
+        receipt:fs.readdirSync(root).some(x=>x.endsWith(".receipt")),
+        failure:fs.existsSync(file)?JSON.parse(fs.readFileSync(file)).failure:"no-result"});
+    }
     if(child.exitCode===null)child.kill();
     await done;
     await pending?.catch(()=>{});

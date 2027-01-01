@@ -1,6 +1,7 @@
 // Isolated fixture only. No model-specified targets, actions or commands.
 const fs=require("node:fs"),path=require("node:path");
 const {randomUUID}=require("node:crypto");
+const {once}=require("./ledger.cjs");
 const {setTimeout:delay}=require("node:timers/promises");
 function check(ok,code){if(!ok)throw Error(code);}
 function state(ref,rows){
@@ -27,7 +28,7 @@ async function worker(root,p,signal){
   }
   throw Error("release-timeout");
 }
-async function supervise(root,message,names,signal){
+async function supervise(root,message,names,signal,parent){
   async function call(name,args){
     signal.throwIfAborted();
     const action={name,arguments:args};
@@ -42,8 +43,16 @@ async function supervise(root,message,names,signal){
     if(data.content?.[0]?.text)data=JSON.parse(data.content[0].text);
     return data;
   }
-  const ref=await call("delegate_task",{target:{providerInstanceId:"workerLab",model:"default"},
-    task:"lab-first",title:"lab-child",mode:"async",clientRequestId:randomUUID()});
+  const intent={id:randomUUID(),parent,operation:"delegate",target:"workerLab",payload:"lab-first"};
+  let sends=0;
+  const submit=()=>once(root,intent,clientRequestId=>{
+    sends++;
+    return call("delegate_task",{target:{providerInstanceId:"workerLab",model:"default"},
+      task:intent.payload,title:"lab-child",mode:"async",clientRequestId});
+  });
+  const {receipt:ref}=await submit();
+  const replay=await submit();
+  check(sends===1 && replay.receipt?.taskId===ref.taskId,"replay-failed");
   check(ref.taskId && ref.childThreadId && ref.providerInstanceId==="workerLab","bad-receipt");
   async function observe(expected){
     for(let i=0;i<80;i++){
@@ -59,6 +68,6 @@ async function supervise(root,message,names,signal){
   const result=await call("task_status",{taskId:ref.taskId});
   const proof=fs.readFileSync(path.join(root,"first"),"utf8");
   finish(ref,result,proof);
-  return {running:true,completed:true,verified:true};
+  return {running:true,completed:true,verified:true,sends};
 }
 module.exports={state,finish,worker,supervise};
