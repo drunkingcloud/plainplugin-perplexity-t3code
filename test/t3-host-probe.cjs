@@ -1,4 +1,4 @@
-// Windows integration fixture. Only a fresh loopback T3 instance, no LLM.
+// Windows integration fixture. Only --computer-live can send a real prompt.
 const fs = require("node:fs");
 const path = require("node:path");
 const os = require("node:os");
@@ -7,7 +7,7 @@ const { spawn, execFile } = require("node:child_process");
 const { promisify } = require("node:util");
 const { setTimeout: delay } = require("node:timers/promises");
 const model = "default";
-async function readHost(peer, servers) {
+async function readHost(peer, servers, inspect) {
   const [s] = servers;
   if (servers.length !== 1 || s?.type !== "acp" || s.name !== "t3-code" ||
       s.serverId !== "t3-code" || Object.keys(s).some(k => !["type","name","serverId"].includes(k)))
@@ -41,6 +41,7 @@ async function readHost(peer, servers) {
     const title = data.threads?.[0]?.title;
     evidence.threadCount=data.threads?.length??-1;
     evidence.proof = evidence.threadCount===1 && /^fixture-[a-f0-9-]{36}$/.test(title) ? title : null;
+    if (inspect && evidence.proof) inspect(data.threads[0]);
     return evidence;
   } finally {
     await call("mcp/disconnect",{connectionId});
@@ -51,13 +52,16 @@ async function readHost(peer, servers) {
     }
   }
 }
-function agent(root) {
+function agent(root, joined) {
   if (path.dirname(root)!==os.tmpdir() || !/^t3-lab-[a-zA-Z0-9]+$/.test(path.basename(root)))
     throw Error("not a lab");
   const { JsonRpcPeer } = require("../vendor/ichen/src/jsonrpc.mjs");
   const peer = new JsonRpcPeer(process.stdin,process.stdout);
   const sessionId = randomUUID();
   let servers, used = false;
+  const abort = new AbortController();
+  peer.onNotification("session/cancel",p=>{if(p.sessionId===sessionId)abort.abort();});
+  peer.onClose(()=>abort.abort());
   peer.onRequest("initialize",async()=>({protocolVersion:1,
     agentInfo:{name:"read-lab",version:"0.1.0"},agentCapabilities:{mcpCapabilities:{acp:true}}}));
   peer.onRequest("session/new",async p=>{
@@ -69,16 +73,20 @@ function agent(root) {
     if (used || p.sessionId!==sessionId) throw Error("inactive");
     used=true;
     let text;
-    try {text=JSON.stringify(await readHost(peer,servers));}
+    try {
+      const read=inspect=>readHost(peer,servers,inspect);
+      text=JSON.stringify(joined ? await require("./joined-lab.cjs").serve(root,read,abort.signal) : await read());
+    }
     catch(e){text=JSON.stringify({failure:typeof e.code==="number"?e.code:
       (/^[a-z-]+$/.test(e.message)?e.message:"unconfirmed")});}
     peer.notify("session/update",{sessionId,update:{sessionUpdate:"agent_message_chunk",
       content:{type:"text",text}}});
     return {stopReason:"end_turn"};
   });
-  peer.onRequest("session/close",async()=>({}));
+  peer.onRequest("session/close",async()=>{abort.abort();return {};});
 }
-async function lab() {
+async function lab(mode) {
+  const joined=mode!=="--lab";
   const base = path.join(process.env.LOCALAPPDATA,"Programs","t3code");
   const exe = path.join(base,"T3 Code (Nightly).exe");
   const bin = path.join(base,"resources","server.asar","apps","server","dist","bin.mjs");
@@ -89,7 +97,7 @@ async function lab() {
   fs.mkdirSync(cwd);
   const provider="readLab";
   const config={providerInstances:{[provider]:{driver:"acpRegistry",displayName:"Read Lab",
-    enabled:true,config:{source:"local",commandPath:process.execPath,commandArgs:[__filename,"--agent",root]}}}};
+    enabled:true,config:{source:"local",commandPath:process.execPath,commandArgs:[__filename,"--agent",root,...joined?["joined"]:[]]}}}};
   fs.writeFileSync(path.join(home,"userdata","settings.json"),JSON.stringify(config),{flag:"wx"});
   const options={cwd,windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:"1",
     T3CODE_HOME:home,T3CODE_LAN:"false",PERPLEXITY_ACP_DEBUG:"0"}};
@@ -101,6 +109,8 @@ async function lab() {
     "--no-browser","--base-dir",home,"--auto-bootstrap-project-from-cwd",cwd],
     {...options,stdio:"ignore"});
   const done = new Promise(ok=>child.once("exit",ok));
+  const stop=new AbortController();
+  let pending;
   try {
     let ready=false;
     for(let i=0;i<140 && child.exitCode===null;i++){
@@ -109,24 +119,39 @@ async function lab() {
     }
     if(!ready)throw Error("startup: "+child.exitCode+" "+fs.readdirSync(path.join(home,"userdata")).join(","));
     const title="fixture-"+randomUUID();
-    const {stdout}=await promisify(execFile)(exe,[bin,"thread","start","--base-dir",home,cwd,
+    const command=(...args)=>promisify(execFile)(exe,[bin,...args],{...options,timeout:joined?190000:60000});
+    pending=command("thread","start","--base-dir",home,cwd,
       "Read synthetic status only.","--local","--provider",provider,"--model",model,
-      "--title",title,"--wait","--json"],{...options,timeout:60000});
+      "--title",title,"--wait","--json");
+    if(joined) {
+      const lookup=async id=>JSON.parse((await command("thread","show","--base-dir",home,id,"--messages","0","--json")).stdout).thread;
+      const trial=require("./joined-lab.cjs").exercise({root,title,mode,lookup,signal:stop.signal});
+      const result=await Promise.race([trial,pending.then(({stdout})=>{
+        const x=JSON.parse(JSON.parse(stdout).reply);
+        if(x.failure)throw Error("agent: "+x.failure);
+        return trial;
+      })]);
+      console.log("consumer",result);
+    }
+    const {stdout}=await pending;
     const response=JSON.parse(stdout);
     const {proof,...stats}=JSON.parse(response.reply);
     console.log("Lab",stats,"title matched",proof===title);
-    if(proof!==title || !stats.closed)process.exitCode=2;
+    if(proof!==title || !stats.closed || (joined && stats.reads!==2))process.exitCode=2;
   } finally {
+    stop.abort();
     if(child.exitCode===null)child.kill();
     await done;
-    fs.rmSync(root,{recursive:true,force:true,maxRetries:4});
+    await pending?.catch(()=>{});
+    try {fs.rmSync(root,{recursive:true,force:true,maxRetries:10});}
+    catch {console.error("lab cleanup incomplete");process.exitCode=1;}
   }
 }
 if(require.main===module){
-  if(process.argv[2]==="--agent")agent(process.argv[3]);
-  else if(process.argv[2]==="--lab")lab().catch(e=>{
+  if(process.argv[2]==="--agent")agent(process.argv[3],process.argv[4]==="joined");
+  else if(["--lab","--joined","--computer-live"].includes(process.argv[2]))lab(process.argv[2]).catch(e=>{
     console.error("lab failed",e.code??e.name,
-      String(e.stderr??e.message).replace(/https?:\S+/g,"[url]").slice(0,180));
+      /^([a-z-]+|agent: [a-z0-9-]+)$/.test(e.message)?e.message:"unconfirmed");
     process.exitCode=1;
   });
 }

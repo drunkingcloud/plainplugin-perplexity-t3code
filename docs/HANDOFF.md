@@ -6,7 +6,7 @@ v2.0.1 已在 Windows 本机部署，未公开发布。跨进程原生恢复、�
 
 ## 开始一次维护
 
-研究分支接手先看 [阶段一摘要](PHASE-1-SUMMARY.md) 和 [阶段二实测](PHASE-2-HOST.md)。测试提供方能发现委派入口，不等于 Computer 能委派。仅用临时隔离实例运行宿主试验，禁止部署测试提供方。
+研究分支接手先看 [阶段一摘要](PHASE-1-SUMMARY.md)、[阶段二实测](PHASE-2-HOST.md) 和 [阶段三联调](PHASE-3-JOINED.md)。真实 Computer 已通过设备入口读取合成根线程，不等于能委派。仅用临时隔离实例运行宿主试验，禁止部署测试提供方。默认只跑 --joined，不自动重跑 --computer-live。
 
 ~~~powershell
 git status -sb

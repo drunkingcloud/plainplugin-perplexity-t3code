@@ -1,5 +1,7 @@
 # 系统架构
 
+独立研究夹具（不部署）：[第三阶段](PHASE-3-JOINED.md)由 test/t3-host-probe.cjs 启动隔离实例，joined-lab.cjs 协调 CLI 与 MCP 核验，joined-scope.cjs 管理单次授权，read-once.cjs 是设备侧固定入口。无生产模块依赖此夹具。
+
 T3 启动本地 Node 进程，桥接器对外呈现一个 ACP 提供方。路由按会话绑定，而不是在每条消息到来时重新选择后端。
 
 ~~~mermaid
