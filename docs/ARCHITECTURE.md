@@ -1,5 +1,7 @@
 # 系统架构
 
+测试分支：supervision.cjs 固定编排顺序。brief.cjs 组装受限任务说明；decision.cjs 核对模拟意图；ledger.cjs 在发送前独占登记，持久化最小回执。joined-lab.cjs 的 audit 在隔离 T3 停止后转交已验证的合成结果。参见[阶段九](PHASE-9-DECISION.md)。
+
 独立研究夹具（不部署）：[第三阶段](PHASE-3-JOINED.md)由 test/t3-host-probe.cjs 启动隔离实例，joined-lab.cjs 协调 CLI 与 MCP 核验，joined-scope.cjs 管理单次授权，read-once.cjs 是设备侧固定入口。无生产模块依赖此夹具。
 
 T3 启动本地 Node 进程，桥接器对外呈现一个 ACP 提供方。路由按会话绑定，而不是在每条消息到来时重新选择后端。

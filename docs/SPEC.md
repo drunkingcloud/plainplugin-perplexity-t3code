@@ -1,5 +1,7 @@
 # v2.0 行为规格
 
+研究分支扩展（未部署）：[阶段四至九](ROADMAP.md)限定固定测试子端、最小任务说明、一次首轮及一次原线程返工。只接受宿主预定意图；不确定结果不补发；不能把排队当完成，必须按新任务及运行核验第二份结果。
+
 研究附注（非 v2.0 功能）：[第三阶段夹具](PHASE-3-JOINED.md)仅允许单次合成根线程状态查询。归属缺失、运行变化、过期、取消或重复请求均不得交付新结果。
 
 适用于本仓库运行时，不代表官方 CLI 对所有版本的承诺。外部接口参考 [T3 ACP 提供方](https://raw.githubusercontent.com/pingdotgg/t3code/main/docs/user/providers-acp.md) 与 [Computer Exec 事件](https://github.com/perplexityai/perplexity/blob/main/docs/automation/headless-exec.md)。

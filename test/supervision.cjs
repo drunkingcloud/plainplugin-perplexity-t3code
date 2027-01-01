@@ -3,6 +3,7 @@ const fs=require("node:fs"),path=require("node:path");
 const {randomUUID}=require("node:crypto");
 const {once}=require("./ledger.cjs");
 const {brief,evidence,resolve}=require("./brief.cjs");
+const {decide,simulated}=require("./decision.cjs");
 const {setTimeout:delay}=require("node:timers/promises");
 function check(ok,code){if(!ok)throw Error(code);}
 function state(ref,rows){
@@ -57,8 +58,8 @@ async function supervise(root,message,names,signal,parent){
     return data;
   }
   const [id,revId]=JSON.parse(fs.readFileSync(path.join(root,"intents"),"utf8"));
-  const intent={id,parent,operation:"delegate",target:"workerLab",payload:brief({
-    goal:"lab-first",accept:"Return a fresh proof",required:[],evidence:[]},root)};
+  const intent=await decide({id,parent,operation:"delegate",target:"workerLab",payload:brief({
+    goal:"lab-first",accept:"Return a fresh proof",required:[],evidence:[]},root)},simulated,signal);
   let sends=0;
   const submit=()=>once(root,intent,clientRequestId=>{
     sends++;
@@ -84,9 +85,9 @@ async function supervise(root,message,names,signal,parent){
   const proof=fs.readFileSync(path.join(root,"first"),"utf8");
   finish(ref,result,proof);
   const artifact=evidence(root,"x".repeat(51653));
-  const change={id:revId,parent,operation:"revise",target:ref.childThreadId,payload:brief({
+  const change=await decide({id:revId,parent,operation:"revise",target:ref.childThreadId,payload:brief({
     goal:"lab-revise",accept:"Verify fixture and return a new proof",
-    required:["First proof accepted"],evidence:[artifact]},root)};
+    required:["First proof accepted"],evidence:[artifact]},root)},simulated,signal);
   let revisions=0,delivery;
   const revise=()=>once(root,change,async clientRequestId=>{
     revisions++;

@@ -1,8 +1,8 @@
 # 路线图
 
-[第八阶段联合验收](PHASE-8-AUDIT.md)已核对真实 Computer 读取固定子端返工结果。接下来验证受限的模型意图表达，禁止以模型文本替代宿主授权。
+[第八阶段联合验收](PHASE-8-AUDIT.md)已核对真实 Computer 读取固定子端返工结果。[第九阶段意图检查](PHASE-9-DECISION.md)通过模拟决策验收。真实模型触发及跨提供方计费调用需单独授权，禁止以模型文本替代宿主授权。
 
-v2.1 研究：[一页摘要](PHASE-1-SUMMARY.md) · [第一阶段证据](RESEARCH-MCP.md) · [第二阶段托管通道](PHASE-2-HOST.md) · [第三阶段只读联调](PHASE-3-JOINED.md) · [第四阶段监督](PHASE-4-SUPERVISION.md) · [第五阶段防重](PHASE-5-LEDGER.md) · [第六阶段返工](PHASE-6-REVISION.md) · [第七阶段上下文](PHASE-7-CONTEXT.md)。下一关是联合验收。真实桌面撤权尚待验证。
+v2.1 研究：[一页摘要](PHASE-1-SUMMARY.md) · [第一阶段证据](RESEARCH-MCP.md) · [第二阶段托管通道](PHASE-2-HOST.md) · [第三阶段只读联调](PHASE-3-JOINED.md) · [第四阶段监督](PHASE-4-SUPERVISION.md) · [第五阶段防重](PHASE-5-LEDGER.md) · [第六阶段返工](PHASE-6-REVISION.md) · [第七阶段上下文](PHASE-7-CONTEXT.md)。真实桌面撤权尚待验证。
 
 基线为 v2.0.0。以下是按风险排序的候选工作，不是交付日期或已上线能力。完成项须在 [变更记录](../CHANGELOG.md) 留下可复查的验收结果。
 
